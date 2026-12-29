@@ -8,11 +8,12 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from '../src/app.js';
-import { AdminAuth } from '../src/auth.js';
+import { Auth } from '../src/auth.js';
 import { BookingService, type BookingRequest } from '../src/bookings.js';
 import { createPool, migrate, type Pool } from '../src/db.js';
 import { SimulatedPayments, type PaymentProvider } from '../src/payments.js';
 import { insertConcert } from '../src/seed.js';
+import { signedInCookie } from './helpers.js';
 import { recreateDatabase } from './recreateDatabase.js';
 
 const TEST_URL =
@@ -29,7 +30,7 @@ beforeAll(async () => {
     const p = createPool(TEST_URL, 20);
     pools.push(p);
     if (i === 0) await migrate(p);
-    const app = createApp(p, new BookingService(p, new SimulatedPayments(5), 60), new AdminAuth('secret'));
+    const app = createApp(p, new BookingService(p, new SimulatedPayments(5), 60), new Auth(p, false));
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     servers.push(server);
@@ -208,7 +209,8 @@ test('invalid requests get 400 and unknown concerts 404', async () => {
   ];
   for (const body of bad) expect((await post(0, body)).status).toBe(400);
   expect((await post(0, { concertId: 999_999, items: [{ tier: 'GA', quantity: 1 }] })).status).toBe(404);
-  expect((await fetch(`${urls[0]}/api/bookings/not-a-uuid`)).status).toBe(400);
+  const headers = { Cookie: await signedInCookie(pool, 'u') };
+  expect((await fetch(`${urls[0]}/api/bookings/not-a-uuid`, { headers })).status).toBe(400);
 });
 
 test('available tickets are listed page by page', async () => {
@@ -248,7 +250,7 @@ function request(concertId: number): BookingRequest {
 async function post(i: number, body: unknown, key = randomUUID() as string, user = `user-${i}`) {
   const res = await fetch(`${urls[i % urls.length]}/api/bookings`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-User-Id': user, 'Idempotency-Key': key },
+    headers: { 'Content-Type': 'application/json', Cookie: await signedInCookie(pool, user), 'Idempotency-Key': key },
     body: JSON.stringify(body),
   });
   return { status: res.status, body: (await res.json()) as any };

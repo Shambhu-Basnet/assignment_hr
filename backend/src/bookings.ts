@@ -97,6 +97,26 @@ export class BookingService {
     return rows[0];
   }
 
+  /** A buyer's latest bookings, newest first. */
+  async listForUser(userId: string) {
+    const { rows } = await this.pool.query(
+      `SELECT b.id, b.status, b.total_cents AS "totalCents", b.created_at AS "createdAt",
+              c.id AS "concertId", c.name AS "concertName", c.venue, c.starts_at AS "startsAt",
+              (SELECT json_agg(json_build_object('tier', i.tier, 'quantity', i.quantity)
+                               ORDER BY i.unit_price_cents DESC)
+                 FROM booking_items i WHERE i.booking_id = b.id) AS items,
+              COALESCE((SELECT json_agg(json_build_object('tier', t.tier, 'number', t.number)
+                                        ORDER BY t.id)
+                 FROM tickets t WHERE t.booking_id = b.id AND t.status = 'BOOKED'), '[]') AS tickets
+         FROM bookings b JOIN concerts c ON c.id = b.concert_id
+        WHERE b.user_id = $1
+        ORDER BY b.created_at DESC, b.id DESC
+        LIMIT 100`,
+      [userId],
+    );
+    return rows;
+  }
+
   /** Admin action: refunds a confirmed booking and puts its tickets back on sale. */
   async cancel(bookingId: string): Promise<Booking> {
     const cancelled = await withTransaction(this.pool, async (client) => {

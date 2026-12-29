@@ -9,7 +9,7 @@ import {
   MAX_TICKETS_PER_TIER,
   updateConcert,
 } from './admin.js';
-import type { AdminAuth } from './auth.js';
+import type { Auth } from './auth.js';
 import type { BookingService } from './bookings.js';
 import type { Pool } from './db.js';
 
@@ -50,20 +50,14 @@ const bookingQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-export function adminRoutes(pool: Pool, bookings: BookingService, auth: AdminAuth) {
+export function adminRoutes(pool: Pool, bookings: BookingService, auth: Auth) {
   const router = Router();
-  router.use((_req, res, next) => {
+  // Runs before every admin route.
+  router.use(async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    await auth.requireAdmin(req);
     next();
   });
-
-  router.post('/login', (req, res) => {
-    const { password } = z.object({ password: z.string().min(1).max(200) }).parse(req.body);
-    res.json(auth.login(password));
-  });
-
-  // Everything below needs a valid token.
-  router.use(auth.require);
 
   router.get('/overview', async (_req, res) => {
     res.json(await getOverview(pool));

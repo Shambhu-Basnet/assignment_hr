@@ -3,10 +3,11 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from '../src/app.js';
-import { AdminAuth } from '../src/auth.js';
+import { Auth } from '../src/auth.js';
 import { BookingService } from '../src/bookings.js';
 import { createPool, migrate, type Pool } from '../src/db.js';
 import { SimulatedPayments } from '../src/payments.js';
+import { signedInCookie } from './helpers.js';
 import { recreateDatabase } from './recreateDatabase.js';
 
 const TEST_URL =
@@ -16,16 +17,16 @@ const payments = new SimulatedPayments(0);
 let pool: Pool;
 let server: Server;
 let base: string;
-let token: string;
+let admin: string;
 
 beforeAll(async () => {
   await recreateDatabase(TEST_URL);
   pool = createPool(TEST_URL, 10);
   await migrate(pool);
-  server = createApp(pool, new BookingService(pool, payments, 60), new AdminAuth('secret')).listen(0);
+  server = createApp(pool, new BookingService(pool, payments, 60), new Auth(pool, false)).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-  token = (await call('POST', '/admin/login', { password: 'secret' })).body.token;
+  admin = await signedInCookie(pool, 'admin', 'ADMIN');
 });
 
 afterAll(async () => {
@@ -33,18 +34,13 @@ afterAll(async () => {
   await pool.end();
 });
 
-test('admin routes reject missing, forged and expired tokens', async () => {
-  const [expiry, signature] = token.split('.');
-  const forged = [undefined, 'x', `${Number(expiry) + 1}.${signature}`, `1.${signature}`];
-  for (const bad of forged) {
-    expect((await call('GET', '/admin/bookings', undefined, bad ?? '')).status).toBe(401);
-    expect((await call('POST', `/admin/bookings/${randomUUID()}/cancel`, {}, bad ?? '')).status).toBe(401);
+test('admin routes are closed to visitors and buyers', async () => {
+  const buyer = await signedInCookie(pool, 'buyer-1');
+  for (const [cookie, status] of [['', 401], ['session=forged', 401], [buyer, 403]] as const) {
+    expect((await call('GET', '/admin/bookings', undefined, cookie)).status).toBe(status);
+    expect((await call('POST', '/admin/concerts', concert({ VIP: 1 }), cookie)).status).toBe(status);
+    expect((await call('POST', `/admin/bookings/${randomUUID()}/cancel`, {}, cookie)).status).toBe(status);
   }
-  expect((await call('POST', '/admin/login', { password: 'wrong' })).status).toBe(401);
-});
-
-test('without a configured password nobody can sign in', () => {
-  expect(() => new AdminAuth(undefined).login('')).toThrow('Admin access is off');
 });
 
 test('a created concert is on sale at its own prices', async () => {
@@ -177,16 +173,16 @@ async function create(capacity: { VIP?: number }): Promise<number> {
   return res.body.id;
 }
 
-async function call(method: string, path: string, body?: unknown, auth = token, headers = {}) {
+async function call(method: string, path: string, body?: unknown, cookie = admin, headers = {}) {
   const res = await fetch(base + path, {
     method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth}`, ...headers },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie, ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: res.status, body: (await res.json().catch(() => null)) as any };
 }
 
-const book = (
+const book = async (
   concertId: number,
   quantity: number,
   expectedTotalCents?: number,
@@ -197,8 +193,8 @@ const book = (
     'POST',
     '/bookings',
     { concertId, items: [{ tier: 'VIP', quantity }], expectedTotalCents, simulatePayment },
-    '',
-    { 'X-User-Id': 'buyer-1', 'Idempotency-Key': key },
+    await signedInCookie(pool, 'buyer-1'),
+    { 'Idempotency-Key': key },
   );
 
 const available = async (id: number): Promise<number> =>

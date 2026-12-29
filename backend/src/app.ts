@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { z } from 'zod';
 import { adminRoutes } from './adminRoutes.js';
-import type { AdminAuth } from './auth.js';
+import type { Auth } from './auth.js';
 import type { BookingService, BookingStatus } from './bookings.js';
 import { getAvailability, listAvailableTickets, listConcerts } from './catalog.js';
 import type { Pool } from './db.js';
@@ -17,8 +17,15 @@ const ticketQuery = z.object({
 });
 
 const bookingHeaders = z.object({
-  'x-user-id': z.string().min(1).max(100),
   'idempotency-key': z.string().min(8).max(100),
+});
+
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email('Enter a valid email address'));
+const credentials = z.object({ email, password: z.string().min(1).max(200) });
+const registration = z.object({
+  email,
+  name: z.string().trim().min(1).max(80),
+  password: z.string().min(8, 'Use at least 8 characters').max(200),
 });
 
 const bookingBody = z.object({
@@ -42,7 +49,7 @@ const HTTP_STATUS: Record<BookingStatus, number> = {
   CANCELLED: 409,
 };
 
-export function createApp(pool: Pool, bookings: BookingService, auth: AdminAuth) {
+export function createApp(pool: Pool, bookings: BookingService, auth: Auth) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10kb' }));
@@ -50,6 +57,30 @@ export function createApp(pool: Pool, bookings: BookingService, auth: AdminAuth)
   app.get('/api/health', async (_req, res) => {
     await pool.query('SELECT 1');
     res.json({ ok: true });
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    const user = await auth.register(registration.parse(req.body));
+    await auth.startSession(res, user.id);
+    res.status(201).json({ user });
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    const { email, password } = credentials.parse(req.body);
+    const user = await auth.login(email, password);
+    await auth.startSession(res, user.id);
+    res.json({ user });
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    await auth.endSession(req, res);
+    res.status(204).end();
+  });
+
+  /** The signed-in user, or null. Not an error: the shop works without an account. */
+  app.get('/api/auth/me', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ user: await auth.currentUser(req) });
   });
 
   app.get('/api/concerts', async (_req, res) => {
@@ -72,17 +103,31 @@ export function createApp(pool: Pool, bookings: BookingService, auth: AdminAuth)
   });
 
   app.post('/api/bookings', async (req, res) => {
+    const user = await auth.requireUser(req);
     const headers = bookingHeaders.parse(req.headers);
     const booking = await bookings.book({
       ...bookingBody.parse(req.body),
-      userId: headers['x-user-id'], // mocked user; a real app reads this from a session
+      userId: user.id,
       idempotencyKey: headers['idempotency-key'],
     });
     res.status(HTTP_STATUS[booking.status]).json({ booking });
   });
 
+  app.get('/api/bookings', async (req, res) => {
+    const user = await auth.requireUser(req);
+    res.set('Cache-Control', 'no-store');
+    res.json({ bookings: await bookings.listForUser(user.id) });
+  });
+
   app.get('/api/bookings/:id', async (req, res) => {
-    res.json({ booking: await bookings.get(z.uuid().parse(req.params.id)) });
+    const user = await auth.requireUser(req);
+    const booking = await bookings.get(z.uuid().parse(req.params.id));
+    // Same answer as for a booking that does not exist, so IDs cannot be probed.
+    if (booking.userId !== user.id && user.role !== 'ADMIN') {
+      throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ booking });
   });
 
   app.use('/api/admin', adminRoutes(pool, bookings, auth));
