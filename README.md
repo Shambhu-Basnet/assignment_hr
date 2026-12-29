@@ -176,7 +176,7 @@ As a local check, 500 bookings from 50 parallel clients on a 2-core machine had 
 - At most 10 tickets per tier in one order. There is no limit per person.
 - Emails are not verified and there is no password reset, because the project sends no email.
 - The sign-in limit is per email, so someone could deliberately lock an account out for 15 minutes.
-- Bookings made before accounts existed keep their demo user names and belong to no account.
+- Bookings made before accounts existed keep their demo user names in `legacy_buyer` and belong to no account.
 - The simulated payment provider keeps its state in memory, so it forgets charges on restart.
 - GA tickets are numbered like the others, which keeps one code path for all tiers.
 

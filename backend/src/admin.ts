@@ -151,18 +151,18 @@ export interface BookingFilter {
 
 export async function listBookings(pool: Pool, filter: BookingFilter) {
   const { rows } = await pool.query<{ id: string }>(
-    `SELECT b.id, COALESCE(u.email, b.user_id) AS buyer, b.concert_id AS "concertId", c.name AS "concertName",
+    `SELECT b.id, COALESCE(u.email, b.legacy_buyer) AS buyer, b.concert_id AS "concertId", c.name AS "concertName",
             b.status, b.total_cents AS "totalCents", b.refund_due AS "refundDue",
             b.created_at AS "createdAt",
             (SELECT json_agg(json_build_object('tier', i.tier, 'quantity', i.quantity)
                              ORDER BY i.unit_price_cents DESC)
                FROM booking_items i WHERE i.booking_id = b.id) AS items
        FROM bookings b JOIN concerts c ON c.id = b.concert_id
-       LEFT JOIN users u ON u.id::text = b.user_id -- none for bookings older than accounts
+       LEFT JOIN users u ON u.id = b.user_id -- none for bookings older than accounts
       WHERE ($1::uuid IS NULL OR b.concert_id = $1)
         AND ($2::text IS NULL OR b.status = $2)
         AND ($3::text IS NULL OR starts_with(b.id::text, lower($3))
-             OR strpos(lower(COALESCE(u.email, b.user_id)), lower($3)) > 0)
+             OR strpos(lower(COALESCE(u.email, b.legacy_buyer)), lower($3)) > 0)
         AND ($4::uuid IS NULL OR (b.created_at, b.id) <
              (SELECT p.created_at, p.id FROM bookings p WHERE p.id = $4))
       ORDER BY b.created_at DESC, b.id DESC

@@ -23,6 +23,7 @@ const pools: Pool[] = [];
 const servers: Server[] = [];
 const urls: string[] = [];
 let pool: Pool;
+const buyerId = randomUUID();
 
 beforeAll(async () => {
   await recreateDatabase(TEST_URL);
@@ -37,6 +38,10 @@ beforeAll(async () => {
     urls.push(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
   }
   pool = pools[0]!;
+  await pool.query(
+    "INSERT INTO users (id, email, name, password_hash) VALUES ($1, 'direct@example.com', 'Direct', 'none')",
+    [buyerId],
+  );
 });
 
 afterAll(async () => {
@@ -238,7 +243,7 @@ function concert(capacity: Partial<Record<'VIP' | 'FRONT_ROW' | 'GA', number>>) 
 
 function request(concertId: string): BookingRequest {
   return {
-    userId: randomUUID(),
+    userId: buyerId,
     idempotencyKey: randomUUID(),
     concertId,
     items: [{ tier: 'VIP', quantity: 1 }],

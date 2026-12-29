@@ -34,7 +34,8 @@ export interface BookingRequest {
 
 export interface Booking {
   id: string;
-  userId: string;
+  /** Null for bookings made before accounts existed. */
+  userId: string | null;
   concertId: string;
   status: BookingStatus;
   totalCents: number;
