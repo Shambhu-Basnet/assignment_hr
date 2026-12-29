@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import type { BookingStatus } from '../api';
 import { formatShortDate, formatUsd, TIER_NAMES } from '../format';
 import { cancelBooking, getAdminConcerts, getBookings, type AdminBooking } from './api';
-import { ConfirmDialog } from './Dialog';
+import { ConfirmDialog } from '../Dialog';
 import { LoadState } from './LoadState';
 
 const STATUS: Record<BookingStatus, string> = {
@@ -50,7 +50,7 @@ export function Bookings() {
           Search
           <input
             type="search"
-            placeholder="Reference or buyer"
+            placeholder="Reference or email"
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
@@ -128,7 +128,7 @@ export function BookingsTable({ bookings, empty, onCancel }: TableProps) {
           {bookings.map((b) => (
             <tr key={b.id}>
               <td title={b.id}>{b.id.slice(0, 8)}</td>
-              <td>{b.userId}</td>
+              <td>{b.buyer}</td>
               <td>
                 {b.concertName}
                 <br />
@@ -182,7 +182,7 @@ function CancelBooking({ booking, onClose }: { booking: AdminBooking; onClose: (
       onClose={onClose}
     >
       <p>
-        {booking.userId} will be refunded and the tickets for {booking.concertName} go back on sale.
+        {booking.buyer} will be refunded and the tickets for {booking.concertName} go back on sale.
         This cannot be undone.
       </p>
     </ConfirmDialog>

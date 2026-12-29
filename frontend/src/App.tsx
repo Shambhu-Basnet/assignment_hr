@@ -2,18 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { getConcerts, type Concert } from './api';
 import { BookingPanel } from './BookingPanel';
+import { AuthForm } from './AuthForm';
+import { Dialog } from './Dialog';
 import { formatDate, formatUsd } from './format';
 import { PosterArt, posterStyle } from './PosterArt';
-import { linkTo, usePath } from './router';
+import { MyBookings } from './MyBookings';
+import { linkTo, navigate, usePath } from './router';
+import { signOut, useMe } from './session';
 
 // Buyers never download the admin code.
 const AdminApp = lazy(() => import('./admin/AdminApp'));
-
-const USERS = [
-  { id: 'asha-np', label: 'Asha (Nepal)' },
-  { id: 'lucas-br', label: 'Lucas (Brazil)' },
-  { id: 'emma-de', label: 'Emma (Germany)' },
-];
 
 export function App() {
   const path = usePath();
@@ -24,32 +22,60 @@ export function App() {
       </Suspense>
     );
   }
+  if (path === '/bookings') {
+    return (
+      <>
+        <ShopHeader />
+        <MyBookings />
+      </>
+    );
+  }
   return <Shop path={path} />;
 }
 
-function Shop({ path }: { path: string }) {
-  const concerts = useQuery({ queryKey: ['concerts'], queryFn: getConcerts });
-  const [userId, setUserId] = useState(USERS[0]!.id);
-  const concertId = Number(/^\/concerts\/(\d+)\/?$/.exec(path)?.[1]);
-  const concert = concerts.data?.find((c) => c.id === concertId);
-
+function ShopHeader() {
+  const me = useMe();
+  const [signingIn, setSigningIn] = useState(false);
   return (
     <>
       <header className="bar">
         <a className="brand" {...linkTo('/')}>
           Concert Tickets
         </a>
-        <label>
-          Booking as
-          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
-            {USERS.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </header>
+        {me.data ? (
+          <div className="bar-end">
+            <span className="who" title={me.data.email}>
+              {me.data.name}
+            </span>
+            {me.data.role === 'ADMIN' && <a {...linkTo('/admin')}>Admin</a>}
+            <a {...linkTo('/bookings')}>My bookings</a>
+            <button onClick={() => void signOut().then(() => navigate('/'))}>Sign out</button>
+          </div>
+        ) : (
+          <div className="bar-end">
+            <button disabled={me.isPending} onClick={() => setSigningIn(true)}>
+              Sign in
+            </button>
+          </div>
+        )}
+      </header>{' '}
+      {signingIn && (
+        <Dialog title="Sign in" onClose={() => setSigningIn(false)}>
+          <AuthForm onDone={() => setSigningIn(false)} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function Shop({ path }: { path: string }) {
+  const concerts = useQuery({ queryKey: ['concerts'], queryFn: getConcerts });
+  const concertId = Number(/^\/concerts\/(\d+)\/?$/.exec(path)?.[1]);
+  const concert = concerts.data?.find((c) => c.id === concertId);
+
+  return (
+    <>
+      <ShopHeader />
 
       {concerts.isPending && <main>Loading concerts…</main>}
       {concerts.isError && !concerts.data && (
@@ -61,7 +87,7 @@ function Shop({ path }: { path: string }) {
       )}
       {concerts.data &&
         (concert ? (
-          <ConcertPage concert={concert} userId={userId} />
+          <ConcertPage concert={concert} />
         ) : path === '/' ? (
           <ConcertList concerts={concerts.data} />
         ) : (
@@ -108,7 +134,7 @@ function ConcertList({ concerts }: { concerts: Concert[] }) {
   );
 }
 
-function ConcertPage({ concert, userId }: { concert: Concert; userId: string }) {
+function ConcertPage({ concert }: { concert: Concert }) {
   return (
     <>
       <div className="hero" style={posterStyle(concert.id)}>
@@ -124,8 +150,8 @@ function ConcertPage({ concert, userId }: { concert: Concert; userId: string }) 
         <PosterArt concertId={concert.id} />
       </div>
       <main>
-        {/* The key resets the order when the concert or the user changes. */}
-        <BookingPanel key={`${concert.id}:${userId}`} concertId={concert.id} userId={userId} />
+        {/* The key resets the order when the concert changes. */}
+        <BookingPanel key={concert.id} concertId={concert.id} />
       </main>
     </>
   );

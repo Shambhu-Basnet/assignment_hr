@@ -11,12 +11,17 @@ import {
   type Tier,
 } from './api';
 import { formatUsd, ticketLabel, TIER_NAMES } from './format';
+import { AuthForm } from './AuthForm';
+import { Dialog } from './Dialog';
+import { noticeSignedOut, useMe } from './session';
 import { TierRow } from './TierRow';
 
 const MAX_PER_TIER = 10;
 
-export function BookingPanel({ concertId, userId }: { concertId: number; userId: string }) {
+export function BookingPanel({ concertId }: { concertId: number }) {
   const queryClient = useQueryClient();
+  const me = useMe();
+  const [signingIn, setSigningIn] = useState(false);
   const [quantities, setQuantities] = useState<Partial<Record<Tier, number>>>({});
   const [simulatePayment, setSimulatePayment] = useState<Order['simulatePayment']>('success');
 
@@ -34,18 +39,20 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
   const booking = useMutation({
     mutationFn: (order: Order) => {
       attemptKey.current ??= crypto.randomUUID();
-      return createBooking(order, userId, attemptKey.current);
+      return createBooking(order, attemptKey.current);
     },
     onSuccess: (result) => {
       attemptKey.current = null;
       if (result.status === 'CONFIRMED' || result.status === 'PENDING') setQuantities({});
     },
     onError: (error) => {
+      noticeSignedOut(error);
       if (error instanceof ApiError) attemptKey.current = null;
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['availability', concertId] });
       void queryClient.invalidateQueries({ queryKey: ['tickets', concertId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
     },
   });
 
@@ -141,22 +148,26 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
         <button
           className="primary"
           disabled={!canBook}
-          onClick={() =>
+          onClick={() => {
+            // Signing in happens on top of the page, so the chosen tickets are kept.
+            if (!me.data) return setSigningIn(true);
             booking.mutate({
               concertId,
               items: lines.map(({ tier, quantity }) => ({ tier, quantity })),
               expectedTotalCents: total,
               simulatePayment,
-            })
-          }
+            });
+          }}
         >
           {booking.isPending
             ? 'Booking…'
             : uncertain
               ? 'Try again'
-              : total > 0
-                ? `Pay ${formatUsd(total)}`
-                : 'Book tickets'}
+              : total > 0 && !me.data
+                ? 'Sign in to book'
+                : total > 0
+                  ? `Pay ${formatUsd(total)}`
+                  : 'Book tickets'}
         </button>
 
         <div aria-live="polite">
@@ -172,6 +183,11 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
           {booking.data && <Result initial={booking.data} />}
         </div>
       </aside>
+      {signingIn && (
+        <Dialog title="Sign in to book" onClose={() => setSigningIn(false)}>
+          <AuthForm onDone={() => setSigningIn(false)} />
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import type { User } from '../api';
+import { AuthForm } from '../AuthForm';
 import { linkTo } from '../router';
+import { signOut, useMe } from '../session';
 import './admin.css';
-import { login, setToken, useToken } from './api';
 import { Bookings } from './Bookings';
 import { Concerts } from './Concerts';
 import { Overview } from './Overview';
@@ -14,9 +14,10 @@ const PAGES = [
 ];
 
 export default function AdminApp({ path }: { path: string }) {
-  const signedIn = useToken() !== null;
-  const queryClient = useQueryClient();
-  if (!signedIn) return <SignIn />;
+  // The server checks the role on every request; this only picks what to show.
+  const me = useMe();
+  if (me.isPending) return <main>Loading…</main>;
+  if (me.data?.role !== 'ADMIN') return <Gate user={me.data ?? null} />;
 
   const { Page, ...current } = PAGES.find((p) => p.path === path.replace(/\/$/, '')) ?? PAGES[0]!;
   return (
@@ -38,14 +39,7 @@ export default function AdminApp({ path }: { path: string }) {
         </nav>
         <div className="bar-end">
           <a {...linkTo('/')}>View shop</a>
-          <button
-            onClick={() => {
-              setToken(null);
-              queryClient.removeQueries({ queryKey: ['admin'] });
-            }}
-          >
-            Sign out
-          </button>
+          <button onClick={() => void signOut()}>Sign out</button>
         </div>
       </header>
       <main className="admin">
@@ -55,40 +49,23 @@ export default function AdminApp({ path }: { path: string }) {
   );
 }
 
-function SignIn() {
-  const [password, setPassword] = useState('');
-  const signIn = useMutation({ mutationFn: login, onSuccess: ({ token }) => setToken(token) });
+function Gate({ user }: { user: User | null }) {
   return (
     <main className="signin">
-      <form
-        className="panel"
-        onSubmit={(e) => {
-          e.preventDefault();
-          signIn.mutate(password);
-        }}
-      >
+      <div className="panel">
         <h1>Box Office Admin</h1>
-        <label className="field">
-          Password
-          <input
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        {signIn.isError && (
-          <p role="alert" className="notice bad">
-            {signIn.error.message}
-          </p>
+        {user ? (
+          <>
+            <p>{user.email} does not have admin access.</p>
+            <button className="primary" onClick={() => void signOut()}>
+              Sign in with another account
+            </button>
+          </>
+        ) : (
+          <AuthForm allowRegister={false} />
         )}
-        <button className="primary" disabled={signIn.isPending}>
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
-        </button>
         <a {...linkTo('/')}>Back to the shop</a>
-      </form>
+      </div>
     </main>
   );
 }

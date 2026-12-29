@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Tier } from '../api';
 import { TIER_NAMES } from '../format';
 import { saveConcert, type AdminConcert, type ConcertInput } from './api';
-import { Dialog } from './Dialog';
+import { Dialog } from '../Dialog';
 
 const DEFAULTS: { tier: Tier; price: string; capacity: string }[] = [
   { tier: 'VIP', price: '100', capacity: '50' },

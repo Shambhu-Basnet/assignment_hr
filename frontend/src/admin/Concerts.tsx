@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { formatCount, formatShortDate, formatUsd, TIER_NAMES } from '../format';
 import { deleteConcert, getAdminConcerts, type AdminConcert } from './api';
 import { ConcertForm } from './ConcertForm';
-import { ConfirmDialog } from './Dialog';
+import { ConfirmDialog } from '../Dialog';
 import { LoadState } from './LoadState';
 
 export function Concerts() {

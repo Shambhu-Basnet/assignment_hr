@@ -8,6 +8,12 @@ const subscribe = (notify: () => void) => {
 
 export const usePath = () => useSyncExternalStore(subscribe, () => window.location.pathname);
 
+export function navigate(href: string) {
+  window.history.pushState(null, '', href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo(0, 0);
+}
+
 /** Props for a real link that navigates without a page load. */
 export const linkTo = (href: string) => ({
   href,
@@ -15,8 +21,6 @@ export const linkTo = (href: string) => ({
     // Leave "open in new tab" and similar to the browser.
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    window.history.pushState(null, '', href);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo(0, 0);
+    navigate(href);
   },
 });

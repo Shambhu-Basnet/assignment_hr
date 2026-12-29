@@ -15,8 +15,11 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/tickets
-      # Demo default. Set ADMIN_PASSWORD in your shell or in .env for anything public.
+      # Demo defaults. Set these in your shell or in .env for anything public,
+      # and set COOKIE_SECURE=true when the site is served over HTTPS.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports: ["4000:4000"]
     depends_on:
       db: { condition: service_healthy }

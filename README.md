@@ -11,7 +11,7 @@ Buyers pick quantities of VIP ($100), Front Row ($50) or GA ($10) tickets, and n
 docker compose up --build
 ```
 
-Open http://localhost:8080 for the shop and http://localhost:8080/admin for the admin pages (demo password: `admin`). The database is migrated and filled with two demo concerts on first start.
+Open http://localhost:8080 for the shop and http://localhost:8080/admin for the admin pages (demo account: `admin@example.com`, password `admin`). The database is migrated and filled with two demo concerts on first start.
 
 **Without Docker** (Node 22+ and Postgres 16):
 
@@ -46,21 +46,32 @@ React app ──/api──> Express API (stateless, any number) ──> Postgres
 | `GET /api/concerts` | List concerts |
 | `GET /api/concerts/:id/availability` | Price and remaining quantity per tier |
 | `GET /api/concerts/:id/tickets?tier=VIP&after=0` | Individual available tickets, paged |
-| `POST /api/bookings` | Book. Needs `Idempotency-Key` and `X-User-Id` headers |
+| `POST /api/auth/register`, `/login`, `/logout` | Create an account, sign in, sign out |
+| `GET /api/auth/me` | The signed-in user, or `null` |
+| `POST /api/bookings` | Book. Needs a session and an `Idempotency-Key` header |
+| `GET /api/bookings` | The signed-in buyer's own bookings |
 | `GET /api/bookings/:id` | Booking status |
 
-Admin endpoints need `Authorization: Bearer <token>`, where the token comes from the login:
+Booking endpoints need a signed-in user, and buyers can only read their own bookings. Admin endpoints need a user with the `ADMIN` role:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/admin/login` | Exchange the password for a token that lasts 8 hours |
 | `GET /api/admin/overview` | Revenue and sales totals |
 | `GET, POST /api/admin/concerts` | List concerts with sales, or add one |
 | `PUT, DELETE /api/admin/concerts/:id` | Edit a concert, or delete one that has no bookings |
 | `GET /api/admin/bookings` | Search and filter bookings, paged |
 | `POST /api/admin/bookings/:id/cancel` | Refund a confirmed booking and release its tickets |
 
-**Admin password:** set `ADMIN_PASSWORD` before exposing this anywhere. Docker Compose and local development fall back to `admin`; the production image on its own has no default and keeps the admin API closed. Changing the password ends all sessions.
+### Authentication
+
+The code is in [`backend/src/auth.ts`](backend/src/auth.ts).
+
+- **Passwords** are hashed with scrypt and a random salt per user.
+- **Sessions** last 7 days. The browser holds a random token in an `HttpOnly`, `SameSite=Lax` cookie, and the database stores only its hash. Signing out deletes the session on the server.
+- **Sign-in attempts** are limited to 10 per email in 15 minutes, counted in Postgres so the limit holds across servers.
+- **The admin account** is created at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Changing the password and restarting ends its sessions. Changing the email creates a second admin and leaves the first one. To promote another user, run `UPDATE users SET role = 'ADMIN' WHERE email = '…'`.
+
+**Before going public:** set `ADMIN_PASSWORD` (Docker Compose and local development fall back to `admin`) and, once the site uses HTTPS, `COOKIE_SECURE=true`.
 
 **Admin rules:** capacity can grow but not shrink, since tickets may already be sold. A price change never affects existing bookings. The shop sends the total the buyer saw, and the API answers 409 instead of charging a different amount.
 
@@ -163,8 +174,9 @@ As a local check, 500 bookings from 50 parallel clients on a 2-core machine had 
 
 - Buyers choose a tier and quantity, not a specific seat. For seat selection, the same hold would lock chosen ticket IDs, using `NOWAIT` to answer "just taken" at once.
 - At most 10 tickets per tier in one order. There is no limit per person.
-- All admins share one password. There are no admin accounts, audit log or login rate limit.
-- Users are mocked with the `X-User-Id` header. Anyone with a booking ID can read that booking.
+- Emails are not verified and there is no password reset, because the project sends no email.
+- The sign-in limit is per email, so someone could deliberately lock an account out for 15 minutes.
+- Bookings made before accounts existed keep their demo user names and belong to no account.
 - The simulated payment provider keeps its state in memory, so it forgets charges on restart.
 - GA tickets are numbered like the others, which keeps one code path for all tiers.
 
@@ -172,7 +184,7 @@ As a local check, 500 bookings from 50 parallel clients on a 2-core machine had 
 
 - Asynchronous payment with webhooks
 - Metrics and tracing: hold failures, 503 rate, expired holds, booking p95
-- Admin accounts with roles, and an audit log
+- Email verification, password reset, managing admins in the UI, and an audit log
 - Rate limiting, bot protection and per-person ticket limits
 - Live availability with server-sent events instead of polling
 - A load test at the target scale, and automated browser tests
