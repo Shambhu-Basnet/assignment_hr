@@ -1,5 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { z } from 'zod';
+import { adminRoutes } from './adminRoutes.js';
+import type { AdminAuth } from './auth.js';
 import type { BookingService, BookingStatus } from './bookings.js';
 import { getAvailability, listAvailableTickets, listConcerts } from './catalog.js';
 import type { Pool } from './db.js';
@@ -27,6 +29,8 @@ const bookingBody = z.object({
     .refine((items) => new Set(items.map((i) => i.tier)).size === items.length, {
       message: 'List each tier only once',
     }),
+  // What the buyer saw. If an admin has changed the price since, nothing is charged.
+  expectedTotalCents: z.number().int().positive().optional(),
   simulatePayment: z.enum(['success', 'failure']).default('success'),
 });
 
@@ -35,9 +39,10 @@ const HTTP_STATUS: Record<BookingStatus, number> = {
   PENDING: 202, // payment result not known yet; the client should poll
   FAILED: 402,
   EXPIRED: 409,
+  CANCELLED: 409,
 };
 
-export function createApp(pool: Pool, bookings: BookingService) {
+export function createApp(pool: Pool, bookings: BookingService, auth: AdminAuth) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10kb' }));
@@ -79,6 +84,8 @@ export function createApp(pool: Pool, bookings: BookingService) {
   app.get('/api/bookings/:id', async (req, res) => {
     res.json({ booking: await bookings.get(z.uuid().parse(req.params.id)) });
   });
+
+  app.use('/api/admin', adminRoutes(pool, bookings, auth));
 
   app.use((_req, _res, next) => next(new AppError(404, 'NOT_FOUND', 'Route not found.')));
 

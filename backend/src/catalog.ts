@@ -10,7 +10,13 @@ export const BUYABLE = `(status = 'AVAILABLE' OR (status = 'HELD' AND hold_expir
 
 export async function listConcerts(pool: Pool) {
   const { rows } = await pool.query(
-    `SELECT id, name, venue, starts_at AS "startsAt" FROM concerts ORDER BY starts_at, id`,
+    `SELECT c.id, c.name, c.venue, c.starts_at AS "startsAt",
+            (SELECT min(t.price_cents) FROM tiers t
+              WHERE t.concert_id = c.id AND EXISTS (
+                SELECT 1 FROM tickets
+                 WHERE concert_id = t.concert_id AND tier = t.code AND ${BUYABLE}
+              )) AS "fromCents" -- NULL when sold out
+       FROM concerts c ORDER BY c.starts_at, c.id`,
   );
   return rows;
 }
@@ -19,7 +25,10 @@ export async function getAvailability(pool: Pool, concertId: number) {
   const { rows } = await pool.query(
     `SELECT t.code AS tier, t.price_cents AS "priceCents",
             (SELECT count(*)::int FROM tickets
-              WHERE concert_id = t.concert_id AND tier = t.code AND ${BUYABLE}) AS available
+              WHERE concert_id = t.concert_id AND tier = t.code AND ${BUYABLE}) AS available,
+            -- Tickets are numbered 1..n without gaps, so the highest number is the capacity.
+            (SELECT COALESCE(max(number), 0) FROM tickets
+              WHERE concert_id = t.concert_id AND tier = t.code) AS capacity
        FROM tiers t
       WHERE t.concert_id = $1
       ORDER BY t.price_cents DESC`,

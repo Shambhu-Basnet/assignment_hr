@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { AdminAuth } from './auth.js';
 import { BookingService } from './bookings.js';
 import { config } from './config.js';
 import { createPool, migrate } from './db.js';
@@ -10,7 +11,7 @@ await migrate(pool);
 await seedIfEmpty(pool);
 
 const bookings = new BookingService(pool, new SimulatedPayments(), config.holdSeconds);
-const server = createApp(pool, bookings).listen(config.port, (err?: Error) => {
+const server = createApp(pool, bookings, new AdminAuth(config.adminPassword)).listen(config.port, (err?: Error) => {
   if (err) throw err;
   console.log(`API listening on http://localhost:${config.port}`);
 });

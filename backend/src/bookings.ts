@@ -20,13 +20,15 @@ import { AppError } from './errors.js';
 import type { PaymentOutcome, PaymentProvider } from './payments.js';
 
 export type Tier = 'VIP' | 'FRONT_ROW' | 'GA';
-export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED';
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
 
 export interface BookingRequest {
   userId: string;
   idempotencyKey: string;
   concertId: number;
   items: { tier: Tier; quantity: number }[];
+  /** The total shown to the buyer. The order is refused if it no longer matches. */
+  expectedTotalCents?: number | undefined;
   simulatePayment: PaymentOutcome;
 }
 
@@ -93,6 +95,32 @@ export class BookingService {
     );
     if (!rows[0]) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
     return rows[0];
+  }
+
+  /** Admin action: refunds a confirmed booking and puts its tickets back on sale. */
+  async cancel(bookingId: string): Promise<Booking> {
+    const cancelled = await withTransaction(this.pool, async (client) => {
+      // refund_due is saved with the cancellation, so a crash cannot lose the refund.
+      const updated = await client.query(
+        `UPDATE bookings SET status = 'CANCELLED', refund_due = TRUE
+          WHERE id = $1 AND status = 'CONFIRMED'`,
+        [bookingId],
+      );
+      if (!updated.rowCount) return false;
+      await client.query(
+        `UPDATE tickets SET status = 'AVAILABLE', booking_id = NULL WHERE booking_id = $1`,
+        [bookingId],
+      );
+      return true;
+    });
+    if (cancelled) await this.settleRefund(bookingId);
+
+    const booking = await this.get(bookingId);
+    // Cancelling twice is harmless; any other status has nothing to refund.
+    if (booking.status !== 'CANCELLED') {
+      throw new AppError(409, 'NOT_CANCELLABLE', 'Only confirmed bookings can be cancelled.');
+    }
+    return booking;
   }
 
   /**
@@ -162,6 +190,11 @@ export class BookingService {
         throw new AppError(422, 'IDEMPOTENCY_KEY_REUSED', 'This key was used for a different order.');
       }
       return { bookingId: original.id, totalCents, duplicate: true };
+    }
+
+    // After the duplicate check, so a retry still finds the booking it already made.
+    if (request.expectedTotalCents !== undefined && request.expectedTotalCents !== totalCents) {
+      throw new AppError(409, 'PRICE_CHANGED', 'The price has changed. Check the new total and book again.');
     }
 
     for (const { tier, quantity } of items) {

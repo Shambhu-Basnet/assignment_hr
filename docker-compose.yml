@@ -15,6 +15,8 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/tickets
+      # Demo default. Set ADMIN_PASSWORD in your shell or in .env for anything public.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
     ports: ["4000:4000"]
     depends_on:
       db: { condition: service_healthy }

@@ -6,13 +6,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import pg from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from '../src/app.js';
+import { AdminAuth } from '../src/auth.js';
 import { BookingService, type BookingRequest } from '../src/bookings.js';
 import { createPool, migrate, type Pool } from '../src/db.js';
 import { SimulatedPayments, type PaymentProvider } from '../src/payments.js';
 import { insertConcert } from '../src/seed.js';
+import { recreateDatabase } from './recreateDatabase.js';
 
 const TEST_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/tickets_test';
@@ -28,7 +29,7 @@ beforeAll(async () => {
     const p = createPool(TEST_URL, 20);
     pools.push(p);
     if (i === 0) await migrate(p);
-    const app = createApp(p, new BookingService(p, new SimulatedPayments(5), 60));
+    const app = createApp(p, new BookingService(p, new SimulatedPayments(5), 60), new AdminAuth('secret'));
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     servers.push(server);
@@ -262,16 +263,4 @@ async function available(concertId: number, tier: string): Promise<number> {
 async function refundsDue(): Promise<number> {
   const { rows } = await pool.query('SELECT count(*)::int AS n FROM bookings WHERE refund_due');
   return rows[0].n;
-}
-
-async function recreateDatabase(url: string) {
-  const name = new URL(url).pathname.slice(1);
-  if (!/^[a-z_]*test$/.test(name)) throw new Error(`Refusing to drop "${name}": name must end in "test"`);
-  const admin = new URL(url);
-  admin.pathname = '/postgres';
-  const client = new pg.Client({ connectionString: admin.href });
-  await client.connect();
-  await client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await client.query(`CREATE DATABASE ${name}`);
-  await client.end();
 }
