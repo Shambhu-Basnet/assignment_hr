@@ -13,7 +13,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { BUYABLE } from './catalog.js';
+import { BUYABLE, POSTER } from './catalog.js';
 import type { Client, Pool } from './db.js';
 import { withTransaction } from './db.js';
 import { AppError } from './errors.js';
@@ -25,7 +25,7 @@ export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED' | 'CA
 export interface BookingRequest {
   userId: string;
   idempotencyKey: string;
-  concertId: number;
+  concertId: string;
   items: { tier: Tier; quantity: number }[];
   /** The total shown to the buyer. The order is refused if it no longer matches. */
   expectedTotalCents?: number | undefined;
@@ -35,7 +35,7 @@ export interface BookingRequest {
 export interface Booking {
   id: string;
   userId: string;
-  concertId: number;
+  concertId: string;
   status: BookingStatus;
   totalCents: number;
   items: { tier: Tier; quantity: number; unitPriceCents: number }[];
@@ -45,6 +45,9 @@ export interface Booking {
 
 /** Enough tickets exist, but other buyers have some locked right now. */
 class ContentionError extends Error {}
+
+/** Lists tickets from the best tier down. */
+const TIER_ORDER = `array_position(ARRAY['VIP', 'FRONT_ROW', 'GA'], t.tier)`;
 
 const MAX_HOLD_ATTEMPTS = 6;
 
@@ -88,7 +91,7 @@ export class BookingService {
                                ORDER BY i.unit_price_cents DESC)
                  FROM booking_items i WHERE i.booking_id = b.id) AS items,
               COALESCE((SELECT json_agg(json_build_object('tier', t.tier, 'number', t.number)
-                                        ORDER BY t.id)
+                                        ORDER BY ${TIER_ORDER}, t.number)
                  FROM tickets t WHERE t.booking_id = b.id AND t.status = 'BOOKED'), '[]') AS tickets
          FROM bookings b WHERE b.id = $1`,
       [bookingId],
@@ -101,12 +104,12 @@ export class BookingService {
   async listForUser(userId: string) {
     const { rows } = await this.pool.query(
       `SELECT b.id, b.status, b.total_cents AS "totalCents", b.created_at AS "createdAt",
-              c.id AS "concertId", c.name AS "concertName", c.venue, c.starts_at AS "startsAt",
+              c.id AS "concertId", ${POSTER} AS poster, c.name AS "concertName", c.venue, c.starts_at AS "startsAt",
               (SELECT json_agg(json_build_object('tier', i.tier, 'quantity', i.quantity)
                                ORDER BY i.unit_price_cents DESC)
                  FROM booking_items i WHERE i.booking_id = b.id) AS items,
               COALESCE((SELECT json_agg(json_build_object('tier', t.tier, 'number', t.number)
-                                        ORDER BY t.id)
+                                        ORDER BY ${TIER_ORDER}, t.number)
                  FROM tickets t WHERE t.booking_id = b.id AND t.status = 'BOOKED'), '[]') AS tickets
          FROM bookings b JOIN concerts c ON c.id = b.concert_id
         WHERE b.user_id = $1
@@ -252,7 +255,7 @@ export class BookingService {
         `UPDATE tickets
             SET status = 'HELD', booking_id = $1,
                 hold_expires_at = now() + make_interval(secs => $2)
-          WHERE id = ANY($3::bigint[])`,
+          WHERE id = ANY($3::uuid[])`,
         [bookingId, this.holdSeconds, locked.rows.map((r) => r.id)],
       );
       await client.query(

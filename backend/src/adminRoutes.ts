@@ -13,7 +13,7 @@ import type { Auth } from './auth.js';
 import type { BookingService } from './bookings.js';
 import type { Pool } from './db.js';
 
-const concertId = z.coerce.number().int().positive().max(2_147_483_647);
+const concertId = z.uuid();
 
 const concertBody = z.object({
   name: z.string().trim().min(1).max(120),

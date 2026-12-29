@@ -208,7 +208,7 @@ test('invalid requests get 400 and unknown concerts 404', async () => {
     { concertId, items: [{ tier: 'GA', quantity: 1 }, { tier: 'GA', quantity: 1 }] },
   ];
   for (const body of bad) expect((await post(0, body)).status).toBe(400);
-  expect((await post(0, { concertId: 999_999, items: [{ tier: 'GA', quantity: 1 }] })).status).toBe(404);
+  expect((await post(0, { concertId: randomUUID(), items: [{ tier: 'GA', quantity: 1 }] })).status).toBe(404);
   const headers = { Cookie: await signedInCookie(pool, 'u') };
   expect((await fetch(`${urls[0]}/api/bookings/not-a-uuid`, { headers })).status).toBe(400);
 });
@@ -236,7 +236,7 @@ function concert(capacity: Partial<Record<'VIP' | 'FRONT_ROW' | 'GA', number>>) 
   });
 }
 
-function request(concertId: number): BookingRequest {
+function request(concertId: string): BookingRequest {
   return {
     userId: randomUUID(),
     idempotencyKey: randomUUID(),
@@ -256,7 +256,7 @@ async function post(i: number, body: unknown, key = randomUUID() as string, user
   return { status: res.status, body: (await res.json()) as any };
 }
 
-async function available(concertId: number, tier: string): Promise<number> {
+async function available(concertId: string, tier: string): Promise<number> {
   const res = await fetch(`${urls[0]}/api/concerts/${concertId}/availability`);
   const body = (await res.json()) as any;
   return body.tiers.find((t: any) => t.tier === tier).available;

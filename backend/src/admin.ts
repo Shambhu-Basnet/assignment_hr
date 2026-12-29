@@ -55,14 +55,14 @@ export async function listConcertsWithSales(pool: Pool) {
                FROM tiers t LEFT JOIN stock k ON k.concert_id = t.concert_id AND k.tier = t.code
               WHERE t.concert_id = c.id) AS tiers
        FROM concerts c LEFT JOIN sales s ON s.concert_id = c.id
-      ORDER BY c.starts_at, c.id`,
+      ORDER BY c.starts_at, c.poster_no`,
   );
   return rows;
 }
 
-export async function createConcert(pool: Pool, input: ConcertInput): Promise<number> {
+export async function createConcert(pool: Pool, input: ConcertInput): Promise<string> {
   return withTransaction(pool, async (client) => {
-    const { rows } = await client.query<{ id: number }>(
+    const { rows } = await client.query<{ id: string }>(
       'INSERT INTO concerts (name, venue, starts_at) VALUES ($1, $2, $3) RETURNING id',
       [input.name, input.venue, input.startsAt],
     );
@@ -87,7 +87,7 @@ export async function createConcert(pool: Pool, input: ConcertInput): Promise<nu
  * Prices may change at any time: each booking keeps the price it was made at.
  * Capacity can only grow, because existing tickets may already be sold or held.
  */
-export async function updateConcert(pool: Pool, id: number, input: ConcertInput): Promise<void> {
+export async function updateConcert(pool: Pool, id: string, input: ConcertInput): Promise<void> {
   await withTransaction(pool, async (client) => {
     // Also makes two admins editing the same concert take turns.
     const updated = await client.query(
@@ -124,7 +124,7 @@ export async function updateConcert(pool: Pool, id: number, input: ConcertInput)
 }
 
 /** Only for concerts nobody has tried to book, so no sales history is ever lost. */
-export async function deleteConcert(pool: Pool, id: number): Promise<void> {
+export async function deleteConcert(pool: Pool, id: string): Promise<void> {
   await withTransaction(pool, async (client) => {
     // This lock makes new bookings wait: their foreign key check needs the row.
     const found = await client.query('SELECT 1 FROM concerts WHERE id = $1 FOR UPDATE', [id]);
@@ -140,7 +140,7 @@ export async function deleteConcert(pool: Pool, id: number): Promise<void> {
 }
 
 export interface BookingFilter {
-  concertId?: number | undefined;
+  concertId?: string | undefined;
   status?: BookingStatus | undefined;
   /** Start of a booking reference, or part of a buyer's email. */
   search?: string | undefined;
@@ -159,7 +159,7 @@ export async function listBookings(pool: Pool, filter: BookingFilter) {
                FROM booking_items i WHERE i.booking_id = b.id) AS items
        FROM bookings b JOIN concerts c ON c.id = b.concert_id
        LEFT JOIN users u ON u.id::text = b.user_id -- none for bookings older than accounts
-      WHERE ($1::int IS NULL OR b.concert_id = $1)
+      WHERE ($1::uuid IS NULL OR b.concert_id = $1)
         AND ($2::text IS NULL OR b.status = $2)
         AND ($3::text IS NULL OR starts_with(b.id::text, lower($3))
              OR strpos(lower(COALESCE(u.email, b.user_id)), lower($3)) > 0)

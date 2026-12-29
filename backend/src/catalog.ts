@@ -8,20 +8,26 @@ import { AppError } from './errors.js';
  */
 export const BUYABLE = `(status = 'AVAILABLE' OR (status = 'HELD' AND hold_expires_at <= now()))`;
 
+/**
+ * Which artwork a concert gets, from 0 to 19. The shop combines 5 colour pairs and 4
+ * patterns, so 20 concerts in a row look different. Does not reveal the real count.
+ */
+export const POSTER = '(c.poster_no - 1) % 20';
+
 export async function listConcerts(pool: Pool) {
   const { rows } = await pool.query(
-    `SELECT c.id, c.name, c.venue, c.starts_at AS "startsAt",
+    `SELECT c.id, ${POSTER} AS poster, c.name, c.venue, c.starts_at AS "startsAt",
             (SELECT min(t.price_cents) FROM tiers t
               WHERE t.concert_id = c.id AND EXISTS (
                 SELECT 1 FROM tickets
                  WHERE concert_id = t.concert_id AND tier = t.code AND ${BUYABLE}
               )) AS "fromCents" -- NULL when sold out
-       FROM concerts c ORDER BY c.starts_at, c.id`,
+       FROM concerts c ORDER BY c.starts_at, c.poster_no`,
   );
   return rows;
 }
 
-export async function getAvailability(pool: Pool, concertId: number) {
+export async function getAvailability(pool: Pool, concertId: string) {
   const { rows } = await pool.query(
     `SELECT t.code AS tier, t.price_cents AS "priceCents",
             (SELECT count(*)::int FROM tickets
@@ -41,7 +47,7 @@ export async function getAvailability(pool: Pool, concertId: number) {
 /** Lists individual available tickets, paged by ticket number. */
 export async function listAvailableTickets(
   pool: Pool,
-  concertId: number,
+  concertId: string,
   tier: string,
   after: number,
   limit: number,

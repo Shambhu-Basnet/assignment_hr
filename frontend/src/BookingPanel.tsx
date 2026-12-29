@@ -18,7 +18,7 @@ import { TierRow } from './TierRow';
 
 const MAX_PER_TIER = 10;
 
-export function BookingPanel({ concertId }: { concertId: number }) {
+export function BookingPanel({ concertId }: { concertId: string }) {
   const queryClient = useQueryClient();
   const me = useMe();
   const [signingIn, setSigningIn] = useState(false);

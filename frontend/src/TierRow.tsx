@@ -4,7 +4,7 @@ import { getTickets, type Tier, type TierAvailability } from './api';
 import { formatUsd, ticketLabel, TIER_NAMES } from './format';
 
 interface Props {
-  concertId: number;
+  concertId: string;
   tier: TierAvailability;
   quantity: number;
   max: number;
@@ -66,7 +66,7 @@ export function TierRow({ concertId, tier, quantity, max, disabled, onChange }: 
   );
 }
 
-function TicketList({ concertId, tier }: { concertId: number; tier: Tier }) {
+function TicketList({ concertId, tier }: { concertId: string; tier: Tier }) {
   const tickets = useInfiniteQuery({
     queryKey: ['tickets', concertId, tier],
     queryFn: ({ pageParam }) => getTickets(concertId, tier, pageParam),

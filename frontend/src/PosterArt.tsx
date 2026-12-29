@@ -9,8 +9,8 @@ const INKS = [
   { bg: '#0b3f70', fg: '#a8e4ff' },
 ];
 
-export const posterStyle = (concertId: number) => {
-  const { bg, fg } = INKS[(concertId - 1) % INKS.length]!;
+export const posterStyle = (poster: number) => {
+  const { bg, fg } = INKS[poster % INKS.length]!;
   return { '--poster-bg': bg, '--poster-fg': fg } as CSSProperties;
 };
 
@@ -69,7 +69,7 @@ const PATTERNS = [
 ];
 
 /** Decorative art, always the same for the same concert. */
-export function PosterArt({ concertId }: { concertId: number }) {
+export function PosterArt({ poster }: { poster: number }) {
   return (
     <svg
       className="poster-art"
@@ -77,7 +77,7 @@ export function PosterArt({ concertId }: { concertId: number }) {
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
     >
-      {PATTERNS[(concertId - 1) % PATTERNS.length]!()}
+      {PATTERNS[poster % PATTERNS.length]!()}
     </svg>
   );
 }

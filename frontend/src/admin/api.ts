@@ -10,7 +10,7 @@ export interface TierSales {
 }
 
 export interface AdminConcert {
-  id: number;
+  id: string;
   name: string;
   venue: string;
   startsAt: string;
@@ -56,11 +56,11 @@ function send<T>(method: string, path: string, body?: unknown): Promise<T> {
 
 export const getOverview = () => send<Overview>('GET', '/overview');
 export const getAdminConcerts = () => send<AdminConcert[]>('GET', '/concerts');
-export const saveConcert = (id: number | null, input: ConcertInput) =>
+export const saveConcert = (id: string | null, input: ConcertInput) =>
   id === null
-    ? send<{ id: number }>('POST', '/concerts', input)
-    : send<{ id: number }>('PUT', `/concerts/${id}`, input);
-export const deleteConcert = (id: number) => send<void>('DELETE', `/concerts/${id}`);
+    ? send<{ id: string }>('POST', '/concerts', input)
+    : send<{ id: string }>('PUT', `/concerts/${id}`, input);
+export const deleteConcert = (id: string) => send<void>('DELETE', `/concerts/${id}`);
 export const cancelBooking = (id: string) => send<unknown>('POST', `/bookings/${id}/cancel`);
 
 export const getBookings = (filter: Record<string, string>) => {

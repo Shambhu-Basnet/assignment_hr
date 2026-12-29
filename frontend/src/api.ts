@@ -1,7 +1,9 @@
 export type Tier = 'VIP' | 'FRONT_ROW' | 'GA';
 
 export interface Concert {
-  id: number;
+  id: string;
+  /** Picks the artwork, 0 to 19. */
+  poster: number;
   name: string;
   venue: string;
   startsAt: string;
@@ -32,7 +34,8 @@ export interface Booking {
 
 export interface MyBooking extends Booking {
   createdAt: string;
-  concertId: number;
+  concertId: string;
+  poster: number;
   concertName: string;
   venue: string;
   startsAt: string;
@@ -47,7 +50,7 @@ export interface User {
 }
 
 export interface Order {
-  concertId: number;
+  concertId: string;
   items: { tier: Tier; quantity: number }[];
   /** What the buyer sees. The server refuses the order if the price has changed. */
   expectedTotalCents: number;
@@ -103,10 +106,10 @@ export const getMyBookings = () =>
 
 export const getConcerts = () => getJson<Concert[]>('/concerts');
 
-export const getAvailability = (concertId: number) =>
+export const getAvailability = (concertId: string) =>
   getJson<{ tiers: TierAvailability[] }>(`/concerts/${concertId}/availability`);
 
-export const getTickets = (concertId: number, tier: Tier, after: number) =>
+export const getTickets = (concertId: string, tier: Tier, after: number) =>
   getJson<TicketPage>(`/concerts/${concertId}/tickets?tier=${tier}&after=${after}`);
 
 export const getBooking = (id: string) =>

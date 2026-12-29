@@ -167,7 +167,7 @@ function concert(capacity: { VIP?: number }) {
   };
 }
 
-async function create(capacity: { VIP?: number }): Promise<number> {
+async function create(capacity: { VIP?: number }): Promise<string> {
   const res = await call('POST', '/admin/concerts', concert(capacity));
   expect(res.status).toBe(201);
   return res.body.id;
@@ -183,7 +183,7 @@ async function call(method: string, path: string, body?: unknown, cookie = admin
 }
 
 const book = async (
-  concertId: number,
+  concertId: string,
   quantity: number,
   expectedTotalCents?: number,
   key: string = randomUUID(),
@@ -197,8 +197,8 @@ const book = async (
     { 'Idempotency-Key': key },
   );
 
-const available = async (id: number): Promise<number> =>
+const available = async (id: string): Promise<number> =>
   (await call('GET', `/concerts/${id}/availability`)).body.tiers.find((t: any) => t.tier === 'VIP').available;
 
-const sales = async (id: number) =>
+const sales = async (id: string) =>
   (await call('GET', '/admin/concerts')).body.find((c: any) => c.id === id);

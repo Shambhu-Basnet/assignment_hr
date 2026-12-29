@@ -8,7 +8,7 @@ import type { Pool } from './db.js';
 import { AppError } from './errors.js';
 
 const tier = z.enum(['VIP', 'FRONT_ROW', 'GA']);
-const concertId = z.coerce.number().int().positive().max(2_147_483_647);
+const concertId = z.uuid();
 
 const ticketQuery = z.object({
   tier,
@@ -29,7 +29,7 @@ const registration = z.object({
 });
 
 const bookingBody = z.object({
-  concertId: z.number().int().positive().max(2_147_483_647),
+  concertId,
   items: z
     .array(z.object({ tier, quantity: z.number().int().min(1).max(10) }))
     .min(1)

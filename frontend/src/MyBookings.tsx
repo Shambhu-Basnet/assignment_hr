@@ -60,7 +60,7 @@ function BookingList() {
       {bookings.data.map((b) => (
         <li
           key={b.id}
-          style={posterStyle(b.concertId)}
+          style={posterStyle(b.poster)}
           className={b.status === 'CONFIRMED' ? 'booked' : ''}
         >
           <div>

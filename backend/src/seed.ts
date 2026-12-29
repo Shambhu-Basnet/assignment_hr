@@ -26,8 +26,8 @@ const DEMO_CONCERTS: ConcertSeed[] = [
   },
 ];
 
-export async function insertConcert(client: Client | Pool, seed: ConcertSeed): Promise<number> {
-  const { rows } = await client.query<{ id: number }>(
+export async function insertConcert(client: Client | Pool, seed: ConcertSeed): Promise<string> {
+  const { rows } = await client.query<{ id: string }>(
     'INSERT INTO concerts (name, venue, starts_at) VALUES ($1, $2, $3) RETURNING id',
     [seed.name, seed.venue, seed.startsAt],
   );

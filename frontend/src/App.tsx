@@ -72,7 +72,7 @@ function ShopHeader() {
 
 function Shop({ path }: { path: string }) {
   const concerts = useQuery({ queryKey: ['concerts'], queryFn: getConcerts });
-  const concertId = Number(/^\/concerts\/(\d+)\/?$/.exec(path)?.[1]);
+  const concertId = /^\/concerts\/([^/]+)\/?$/.exec(path)?.[1];
   const concert = concerts.data?.find((c) => c.id === concertId);
 
   return (
@@ -134,10 +134,10 @@ function ConcertList({ concerts }: { concerts: Concert[] }) {
         <ul className="events">
           {concerts.map((c) => (
             <li key={c.id}>
-              <a className="event" style={posterStyle(c.id)} {...linkTo(`/concerts/${c.id}`)}>
+              <a className="event" style={posterStyle(c.poster)} {...linkTo(`/concerts/${c.id}`)}>
                 <DateBlock iso={c.startsAt} />
                 <div className="event-art">
-                  <PosterArt concertId={c.id} />
+                  <PosterArt poster={c.poster} />
                 </div>
                 <div className="event-info">
                   <h3>{c.name}</h3>
@@ -168,7 +168,7 @@ function ConcertPage({ concert }: { concert: Concert }) {
   return (
     <>
       <Hero concert={concert} back />
-      <main style={posterStyle(concert.id)}>
+      <main style={posterStyle(concert.poster)}>
         {/* The key resets the order when the concert changes. */}
         <BookingPanel key={concert.id} concertId={concert.id} />
       </main>
@@ -185,8 +185,8 @@ interface HeroProps {
 function Hero({ concert, back, children }: HeroProps) {
   const when = formatCountdown(concert.startsAt);
   return (
-    <div className={`hero ${back ? 'hero-compact' : ''}`} style={posterStyle(concert.id)}>
-      <PosterArt concertId={concert.id} />
+    <div className={`hero ${back ? 'hero-compact' : ''}`} style={posterStyle(concert.poster)}>
+      <PosterArt poster={concert.poster} />
       <div className="hero-inner">
         {back && (
           <a className="back" {...linkTo('/')}>
