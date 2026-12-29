@@ -1,0 +1,207 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import {
+  ApiError,
+  createBooking,
+  getAvailability,
+  getBooking,
+  UncertainError,
+  type Booking,
+  type Order,
+  type Tier,
+} from './api';
+import { formatUsd, ticketLabel, TIER_NAMES } from './format';
+import { TierRow } from './TierRow';
+
+const MAX_PER_TIER = 10;
+
+export function BookingPanel({ concertId, userId }: { concertId: number; userId: string }) {
+  const queryClient = useQueryClient();
+  const [quantities, setQuantities] = useState<Partial<Record<Tier, number>>>({});
+  const [simulatePayment, setSimulatePayment] = useState<Order['simulatePayment']>('success');
+
+  // One key per booking attempt. It is kept only while the outcome is unknown, so
+  // pressing the button again after a lost connection cannot book twice.
+  const attemptKey = useRef<string | null>(null);
+
+  const availability = useQuery({
+    queryKey: ['availability', concertId],
+    queryFn: () => getAvailability(concertId),
+    refetchInterval: 5_000,
+  });
+  const tiers = availability.data?.tiers ?? [];
+
+  const booking = useMutation({
+    mutationFn: (order: Order) => {
+      attemptKey.current ??= crypto.randomUUID();
+      return createBooking(order, userId, attemptKey.current);
+    },
+    onSuccess: (result) => {
+      attemptKey.current = null;
+      if (result.status === 'CONFIRMED' || result.status === 'PENDING') setQuantities({});
+    },
+    onError: (error) => {
+      if (error instanceof ApiError) attemptKey.current = null;
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['availability', concertId] });
+      void queryClient.invalidateQueries({ queryKey: ['tickets', concertId] });
+    },
+  });
+
+  // Any change makes it a different order, which needs a new key.
+  function edit(change: () => void) {
+    attemptKey.current = null;
+    booking.reset();
+    change();
+  }
+
+  const lines = tiers
+    .map((t) => ({ ...t, quantity: quantities[t.tier] ?? 0 }))
+    .filter((t) => t.quantity > 0);
+  const total = lines.reduce((sum, l) => sum + l.quantity * l.priceCents, 0);
+  const short = lines.filter((l) => l.quantity > l.available);
+  const uncertain = booking.error instanceof UncertainError;
+  // After a lost connection, tickets may look sold out because we bought them.
+  const canBook = lines.length > 0 && !booking.isPending && (short.length === 0 || uncertain);
+
+  if (availability.isPending) return <p>Loading tickets…</p>;
+  if (!availability.data) {
+    return (
+      <p role="alert" className="notice bad">
+        Could not load tickets. <button onClick={() => availability.refetch()}>Try again</button>
+      </p>
+    );
+  }
+
+  return (
+    <div className="layout">
+      <section aria-label="Ticket tiers">
+        {availability.isError && (
+          <p className="notice bad">Connection lost. These numbers may be out of date.</p>
+        )}
+        {tiers.map((t) => (
+          <TierRow
+            key={t.tier}
+            concertId={concertId}
+            tier={t}
+            max={Math.min(MAX_PER_TIER, t.available)}
+            quantity={quantities[t.tier] ?? 0}
+            disabled={booking.isPending}
+            onChange={(n) => edit(() => setQuantities((q) => ({ ...q, [t.tier]: n })))}
+          />
+        ))}
+      </section>
+
+      <aside aria-label="Your order">
+        <h2>Your order</h2>
+        {lines.length === 0 ? (
+          <p className="muted">Add tickets to see your total.</p>
+        ) : (
+          <ul className="lines">
+            {lines.map((l) => (
+              <li key={l.tier}>
+                <span>
+                  {l.quantity} × {TIER_NAMES[l.tier]}
+                </span>
+                <span>{formatUsd(l.quantity * l.priceCents)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="total">
+          <span>Total (USD)</span>
+          <span>{formatUsd(total)}</span>
+        </p>
+
+        <label className="demo">
+          Simulated payment
+          <select
+            value={simulatePayment}
+            disabled={booking.isPending}
+            onChange={(e) =>
+              edit(() => setSimulatePayment(e.target.value as Order['simulatePayment']))
+            }
+          >
+            <option value="success">Succeeds</option>
+            <option value="failure">Is declined</option>
+          </select>
+        </label>
+
+        {!uncertain &&
+          short.map((l) => (
+            <p key={l.tier} className="notice bad">
+              Only {l.available} {TIER_NAMES[l.tier]} left. Reduce the quantity to continue.
+            </p>
+          ))}
+
+        <button
+          className="primary"
+          disabled={!canBook}
+          onClick={() =>
+            booking.mutate({
+              concertId,
+              items: lines.map(({ tier, quantity }) => ({ tier, quantity })),
+              simulatePayment,
+            })
+          }
+        >
+          {booking.isPending ? 'Booking…' : uncertain ? 'Try again' : 'Book tickets'}
+        </button>
+
+        <div aria-live="polite">
+          {uncertain && (
+            <p className="notice bad">
+              The connection dropped before we got an answer. Try again: you will not be charged
+              twice.
+            </p>
+          )}
+          {booking.error instanceof ApiError && (
+            <p className="notice bad">{booking.error.message}</p>
+          )}
+          {booking.data && <Result initial={booking.data} />}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Result({ initial }: { initial: Booking }) {
+  // Only an unresolved payment needs polling.
+  const { data: booking } = useQuery({
+    queryKey: ['booking', initial.id],
+    queryFn: () => getBooking(initial.id),
+    initialData: initial,
+    enabled: initial.status === 'PENDING',
+    refetchInterval: (q) => (q.state.data?.status === 'PENDING' ? 2_000 : false),
+  });
+
+  switch (booking.status) {
+    case 'CONFIRMED':
+      return (
+        <div className="notice good">
+          <strong>Booked. You paid {formatUsd(booking.totalCents)}.</strong>
+          <ul className="numbers">
+            {booking.tickets.map((t) => (
+              <li key={`${t.tier}-${t.number}`}>{ticketLabel(t.tier, t.number)}</li>
+            ))}
+          </ul>
+          <small>Reference {booking.id}</small>
+        </div>
+      );
+    case 'PENDING':
+      return <p className="notice">Your payment is still being checked. Your tickets are held.</p>;
+    case 'FAILED':
+      return (
+        <p className="notice bad">
+          Your payment was declined, so nothing was booked. Your order is still here to try again.
+        </p>
+      );
+    case 'EXPIRED':
+      return (
+        <p className="notice bad">
+          Payment took too long and your tickets were released. Any charge will be refunded.
+        </p>
+      );
+  }
+}
