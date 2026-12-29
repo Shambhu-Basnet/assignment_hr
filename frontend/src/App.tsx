@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { getConcerts, type Concert } from './api';
 import { BookingPanel } from './BookingPanel';
 import { AuthForm } from './AuthForm';
 import { Dialog } from './Dialog';
-import { formatDate, formatUsd } from './format';
+import { dateParts, formatCountdown, formatDate, formatUsd } from './format';
+import { Icon } from './Icon';
 import { PosterArt, posterStyle } from './PosterArt';
 import { MyBookings } from './MyBookings';
 import { linkTo, navigate, usePath } from './router';
@@ -40,6 +41,7 @@ function ShopHeader() {
     <>
       <header className="bar">
         <a className="brand" {...linkTo('/')}>
+          <Icon name="ticket" />
           Concert Tickets
         </a>
         {me.data ? (
@@ -58,7 +60,7 @@ function ShopHeader() {
             </button>
           </div>
         )}
-      </header>{' '}
+      </header>
       {signingIn && (
         <Dialog title="Sign in" onClose={() => setSigningIn(false)}>
           <AuthForm onDone={() => setSigningIn(false)} />
@@ -77,7 +79,7 @@ function Shop({ path }: { path: string }) {
     <>
       <ShopHeader />
 
-      {concerts.isPending && <main>Loading concerts…</main>}
+      {concerts.isPending && <LoadingPage />}
       {concerts.isError && !concerts.data && (
         <main>
           <p role="alert" className="notice bad">
@@ -102,57 +104,142 @@ function Shop({ path }: { path: string }) {
   );
 }
 
+/** The next concert people can still buy tickets for, or simply the next one. */
+function pickFeatured(concerts: Concert[]): Concert | undefined {
+  const upcoming = concerts.filter((c) => Date.parse(c.startsAt) > Date.now());
+  return upcoming.find((c) => c.fromCents !== null) ?? upcoming[0] ?? concerts[0];
+}
+
 function ConcertList({ concerts }: { concerts: Concert[] }) {
+  const featured = pickFeatured(concerts);
+  if (!featured) {
+    return (
+      <main>
+        <h1>Concerts</h1>
+        <p className="lead">Nothing is on sale yet. Check back soon.</p>
+      </main>
+    );
+  }
   return (
-    <main>
-      <h1>Upcoming concerts</h1>
-      {concerts.length === 0 && <p className="lead">Nothing is on sale yet. Check back soon.</p>}
-      <ul className="posters">
-        {concerts.map((c) => (
-          <li key={c.id}>
-            <a className="poster-card" style={posterStyle(c.id)} {...linkTo(`/concerts/${c.id}`)}>
-              <div className="poster">
-                <PosterArt concertId={c.id} />
-                <h2>{c.name}</h2>
-              </div>
-              <div className="stub">
-                <div>
-                  <p>{c.venue}</p>
-                  <time className="muted" dateTime={c.startsAt}>
-                    {formatDate(c.startsAt)}
-                  </time>
+    <>
+      <Hero concert={featured}>
+        <a className="hero-cta" {...linkTo(`/concerts/${featured.id}`)}>
+          {featured.fromCents === null
+            ? 'Sold out: see details'
+            : `Get tickets from ${formatUsd(featured.fromCents)}`}
+        </a>
+      </Hero>
+      <main>
+        <h2 className="section-title">All concerts</h2>
+        <ul className="events">
+          {concerts.map((c) => (
+            <li key={c.id}>
+              <a className="event" style={posterStyle(c.id)} {...linkTo(`/concerts/${c.id}`)}>
+                <DateBlock iso={c.startsAt} />
+                <div className="event-art">
+                  <PosterArt concertId={c.id} />
                 </div>
-                <p className={c.fromCents === null ? 'scarce' : 'price'}>
-                  {c.fromCents === null ? 'Sold out' : `From ${formatUsd(c.fromCents)}`}
-                </p>
-              </div>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </main>
+                <div className="event-info">
+                  <h3>{c.name}</h3>
+                  <Facts concert={c} />
+                </div>
+                <div className="event-buy">
+                  {c.fromCents === null ? (
+                    <p className="scarce">Sold out</p>
+                  ) : (
+                    <>
+                      <p>
+                        From <strong>{formatUsd(c.fromCents)}</strong>
+                      </p>
+                      <span className="cta">Get tickets</span>
+                    </>
+                  )}
+                </div>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
   );
 }
 
 function ConcertPage({ concert }: { concert: Concert }) {
   return (
     <>
-      <div className="hero" style={posterStyle(concert.id)}>
-        <div className="hero-inner">
-          <a {...linkTo('/')}>All concerts</a>
-          <h1>{concert.name}</h1>
-          <p>
-            {concert.venue}
-            <br />
-            <time dateTime={concert.startsAt}>{formatDate(concert.startsAt)}</time>
-          </p>
-        </div>
-        <PosterArt concertId={concert.id} />
-      </div>
-      <main>
+      <Hero concert={concert} back />
+      <main style={posterStyle(concert.id)}>
         {/* The key resets the order when the concert changes. */}
         <BookingPanel key={concert.id} concertId={concert.id} />
       </main>
     </>
+  );
+}
+
+interface HeroProps {
+  concert: Concert;
+  back?: boolean;
+  children?: ReactNode;
+}
+
+function Hero({ concert, back, children }: HeroProps) {
+  const when = formatCountdown(concert.startsAt);
+  return (
+    <div className={`hero ${back ? 'hero-compact' : ''}`} style={posterStyle(concert.id)}>
+      <PosterArt concertId={concert.id} />
+      <div className="hero-inner">
+        {back && (
+          <a className="back" {...linkTo('/')}>
+            All concerts
+          </a>
+        )}
+        {when && <p className="tag">{when}</p>}
+        <h1>{concert.name}</h1>
+        <Facts concert={concert} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Facts({ concert }: { concert: Concert }) {
+  return (
+    <ul className="facts">
+      <li>
+        <Icon name="calendar" />
+        <time dateTime={concert.startsAt}>{formatDate(concert.startsAt)}</time>
+      </li>
+      <li>
+        <Icon name="pin" />
+        {concert.venue}
+      </li>
+    </ul>
+  );
+}
+
+/** Decorative: the full date is always written next to it. */
+function DateBlock({ iso }: { iso: string }) {
+  const { month, day } = dateParts(iso);
+  return (
+    <div className="date-block" aria-hidden="true">
+      <span>{month}</span>
+      <strong>{day}</strong>
+    </div>
+  );
+}
+
+/** Holds the page's shape while concerts load. */
+function LoadingPage() {
+  return (
+    <div aria-busy="true">
+      <p className="visually-hidden" role="status">
+        Loading concerts…
+      </p>
+      <div className="skeleton skeleton-hero" />
+      <main>
+        <div className="skeleton skeleton-row" />
+        <div className="skeleton skeleton-row" />
+      </main>
+    </div>
   );
 }

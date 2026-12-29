@@ -19,10 +19,14 @@ export function TierRow({ concertId, tier, quantity, max, disabled, onChange }: 
   const low = !soldOut && tier.available <= Math.max(3, tier.capacity * 0.1);
 
   return (
-    <article className={`tier ${soldOut ? 'is-soldout' : ''}`}>
+    <article className={`tier ${soldOut ? 'is-soldout' : ''} ${quantity > 0 ? 'is-chosen' : ''}`}>
       <div className="tier-main">
         <div className="tier-info">
           <h2>{name}</h2>
+          {/* The text below says the same, so the bar is hidden from screen readers. */}
+          <div className={`stock ${low ? 'low' : ''}`} aria-hidden="true">
+            <div style={{ width: `${(tier.available / tier.capacity) * 100}%` }} />
+          </div>
           <p className={soldOut || low ? 'scarce' : 'muted'}>
             {soldOut
               ? 'Sold out'

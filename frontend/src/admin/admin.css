@@ -1,17 +1,28 @@
-.bar nav { display: flex; gap: 4px; margin-right: auto; }
-.bar nav a { padding: 6px 12px; border-radius: 6px; text-decoration: none; }
-.bar nav a:hover { text-decoration: underline; }
-.bar nav a[aria-current] { background: #fff; color: var(--ink); font-weight: 650; }
+/* Navigation down the side; across the top on small screens */
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px; padding: 24px 16px; background: var(--ink); color: #fff; }
+.side a { color: inherit; }
+.side .brand { padding: 0 12px; }
+.side nav { display: grid; gap: 4px; }
+.side nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; text-decoration: none; transition: background 0.2s; }
+.side nav a:hover { background: rgb(255 255 255 / 0.1); }
+.side nav a[aria-current] { background: var(--primary); font-weight: 650; }
+.side-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 0 12px; font-size: 14px; }
+.side-end a { display: inline-flex; align-items: center; min-height: 44px; }
+.side-end button { min-height: 44px; padding: 0 14px; border: 1px solid #8d7bb0; border-radius: 8px; background: none; }
+main.admin { width: 100%; max-width: 1240px; padding: 36px 40px 64px; }
 
 .admin section { margin-top: 40px; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .heading + * { margin-top: 20px; }
-td .secondary, .panel header .secondary { padding: 5px 12px; font-size: 14px; }
+td .secondary, .panel header .secondary { min-height: 40px; padding: 0 14px; font-size: 14px; }
 .more { display: block; margin: 20px auto 0; }
 
 /* Overview */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 24px; border-radius: 12px; background: var(--card); }
-.stats div { padding: 20px 24px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 24px; }
+.stats div { padding: 20px 24px; border-radius: 12px; background: var(--card); }
+.stats div:first-child { background: var(--primary); color: #fff; }
+.stats div:first-child dt { color: inherit; }
 .stats dt { color: var(--muted); font-size: 15px; }
 .stats dd { font-size: 32px; line-height: 1.25; font-weight: 700; font-stretch: 88%; }
 .stats small { font-size: 15px; font-weight: 400; font-stretch: 100%; color: var(--muted); }
@@ -20,14 +31,14 @@ td .secondary, .panel header .secondary { padding: 5px 12px; font-size: 14px; }
 .sales h3 { font-size: 17px; }
 .sale { display: grid; grid-template-columns: 130px 1fr 96px; align-items: center; gap: 12px; padding: 4px 0; font-size: 15px; }
 /* The track is a light step of the fill, so sold and unsold read as one whole. */
-.meter { height: 10px; border-radius: 4px; overflow: hidden; background: #d5daf3; }
-.meter div { height: 100%; border-radius: 0 4px 4px 0; background: #3f55cc; }
+.meter { height: 10px; border-radius: 4px; overflow: hidden; background: #e2d8fb; }
+.meter div { height: 100%; border-radius: 0 4px 4px 0; background: var(--primary); }
 
 /* Tables */
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th { color: var(--muted); font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; }
-th, td { padding: 10px 16px 10px 0; vertical-align: top; }
+th, td { padding: 12px 16px 12px 0; vertical-align: top; }
 th:last-child, td:last-child { padding-right: 0; }
 tbody tr { border-top: 1px solid var(--line); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -49,11 +60,22 @@ tbody tr { border-top: 1px solid var(--line); }
 .tier-fields > span { color: var(--muted); font-size: 14px; }
 .hint { font-size: 14px; }
 
+@media (max-width: 900px) {
+  .shell { display: block; }
+  .side { position: static; height: auto; gap: 12px; padding: 14px 20px; }
+  .side .brand { padding: 0; }
+  .side nav { grid-template-columns: repeat(3, 1fr); }
+  .side nav a { justify-content: center; gap: 8px; padding: 0 6px; }
+  .side-end { margin: 0; padding: 0; }
+  main.admin { padding: 28px 20px 64px; }
+}
 @media (max-width: 600px) {
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
   .filters { grid-template-columns: 1fr; }
   .sale { grid-template-columns: 1fr auto; }
   .sale .meter { grid-column: 1 / -1; grid-row: 2; }
   .panel, .stats div { padding: 16px; }
   .stats dd { font-size: 26px; }
   table { min-width: 560px; }
+  .panel.scroll table { min-width: 820px; }
 }

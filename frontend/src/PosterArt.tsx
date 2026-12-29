@@ -2,11 +2,11 @@ import type { CSSProperties } from 'react';
 
 /** Two inks per poster. Every pair is readable as text on background. */
 const INKS = [
-  { bg: '#1b2a8a', fg: '#ffc2d8' },
+  { bg: '#5b21b6', fg: '#ffb98f' },
   { bg: '#f4b52e', fg: '#43104c' },
   { bg: '#0e5a4a', fg: '#d3f58c' },
   { bg: '#f5abc4', fg: '#5c0d2f' },
-  { bg: '#552679', fg: '#ffcda8' },
+  { bg: '#0b3f70', fg: '#a8e4ff' },
 ];
 
 export const posterStyle = (concertId: number) => {

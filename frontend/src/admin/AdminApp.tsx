@@ -1,16 +1,18 @@
+import type { ComponentType } from 'react';
 import type { User } from '../api';
 import { AuthForm } from '../AuthForm';
 import { linkTo } from '../router';
+import { Icon, type IconName } from '../Icon';
 import { signOut, useMe } from '../session';
 import './admin.css';
 import { Bookings } from './Bookings';
 import { Concerts } from './Concerts';
 import { Overview } from './Overview';
 
-const PAGES = [
-  { path: '/admin', label: 'Overview', Page: Overview },
-  { path: '/admin/concerts', label: 'Concerts', Page: Concerts },
-  { path: '/admin/bookings', label: 'Bookings', Page: Bookings },
+const PAGES: { path: string; label: string; icon: IconName; Page: ComponentType }[] = [
+  { path: '/admin', label: 'Overview', icon: 'chart', Page: Overview },
+  { path: '/admin/concerts', label: 'Concerts', icon: 'music', Page: Concerts },
+  { path: '/admin/bookings', label: 'Bookings', icon: 'ticket', Page: Bookings },
 ];
 
 export default function AdminApp({ path }: { path: string }) {
@@ -21,8 +23,8 @@ export default function AdminApp({ path }: { path: string }) {
 
   const { Page, ...current } = PAGES.find((p) => p.path === path.replace(/\/$/, '')) ?? PAGES[0]!;
   return (
-    <>
-      <header className="bar">
+    <div className="shell">
+      <header className="side">
         <a className="brand" {...linkTo('/admin')}>
           Box Office Admin
         </a>
@@ -33,11 +35,12 @@ export default function AdminApp({ path }: { path: string }) {
               aria-current={p.path === current.path ? 'page' : undefined}
               {...linkTo(p.path)}
             >
+              <Icon name={p.icon} />
               {p.label}
             </a>
           ))}
         </nav>
-        <div className="bar-end">
+        <div className="side-end">
           <a {...linkTo('/')}>View shop</a>
           <button onClick={() => void signOut()}>Sign out</button>
         </div>
@@ -45,7 +48,7 @@ export default function AdminApp({ path }: { path: string }) {
       <main className="admin">
         <Page />
       </main>
-    </>
+    </div>
   );
 }
 

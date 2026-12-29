@@ -31,3 +31,21 @@ export const formatShortDate = (iso: string) => shortDate.format(new Date(iso));
 
 const count = new Intl.NumberFormat();
 export const formatCount = (n: number) => count.format(n);
+
+const month = new Intl.DateTimeFormat(undefined, { month: 'short' });
+const day = new Intl.DateTimeFormat(undefined, { day: 'numeric' });
+export const dateParts = (iso: string) => {
+  const d = new Date(iso);
+  return { month: month.format(d), day: day.format(d) };
+};
+
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+/** "tomorrow" or "in 12 days", by calendar day; null once the concert has started. */
+export function formatCountdown(iso: string): string | null {
+  const start = new Date(iso);
+  const now = new Date();
+  if (start <= now) return null;
+  const days = Math.round((start.setHours(0, 0, 0, 0) - now.setHours(0, 0, 0, 0)) / 86_400_000);
+  return relative.format(days, 'day');
+}

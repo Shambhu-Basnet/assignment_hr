@@ -28,6 +28,7 @@ export function BookingPanel({ concertId }: { concertId: number }) {
   // One key per booking attempt. It is kept only while the outcome is unknown, so
   // pressing the button again after a lost connection cannot book twice.
   const attemptKey = useRef<string | null>(null);
+  const orderRef = useRef<HTMLElement>(null);
 
   const availability = useQuery({
     queryKey: ['availability', concertId],
@@ -67,12 +68,24 @@ export function BookingPanel({ concertId }: { concertId: number }) {
     .map((t) => ({ ...t, quantity: quantities[t.tier] ?? 0 }))
     .filter((t) => t.quantity > 0);
   const total = lines.reduce((sum, l) => sum + l.quantity * l.priceCents, 0);
+  const ticketCount = lines.reduce((sum, l) => sum + l.quantity, 0);
   const short = lines.filter((l) => l.quantity > l.available);
   const uncertain = booking.error instanceof UncertainError;
   // After a lost connection, tickets may look sold out because we bought them.
   const canBook = lines.length > 0 && !booking.isPending && (short.length === 0 || uncertain);
 
-  if (availability.isPending) return <p>Loading tickets…</p>;
+  if (availability.isPending) {
+    return (
+      <div aria-busy="true">
+        <p className="visually-hidden" role="status">
+          Loading tickets…
+        </p>
+        <div className="skeleton skeleton-row" />
+        <div className="skeleton skeleton-row" />
+        <div className="skeleton skeleton-row" />
+      </div>
+    );
+  }
   if (!availability.data) {
     return (
       <p role="alert" className="notice bad">
@@ -101,9 +114,24 @@ export function BookingPanel({ concertId }: { concertId: number }) {
             onChange={(n) => edit(() => setQuantities((q) => ({ ...q, [t.tier]: n })))}
           />
         ))}
+        {/* Phones only: the order is below the fold there, so keep the total in view. */}
+        {lines.length > 0 && (
+          <div className="order-bar">
+            <p>
+              {ticketCount} {ticketCount === 1 ? 'ticket' : 'tickets'}
+              <strong>{formatUsd(total)}</strong>
+            </p>
+            <button
+              className="cta"
+              onClick={() => orderRef.current?.scrollIntoView({ block: 'start' })}
+            >
+              Review order
+            </button>
+          </div>
+        )}
       </section>
 
-      <aside className="order" aria-label="Your order">
+      <aside ref={orderRef} className="order" aria-label="Your order">
         <h2>Your order</h2>
         {lines.length === 0 ? (
           <p className="muted">Add tickets to see your total.</p>
@@ -146,7 +174,7 @@ export function BookingPanel({ concertId }: { concertId: number }) {
           ))}
 
         <button
-          className="primary"
+          className="cta"
           disabled={!canBook}
           onClick={() => {
             // Signing in happens on top of the page, so the chosen tickets are kept.
@@ -205,7 +233,7 @@ function Result({ initial }: { initial: Booking }) {
   switch (booking.status) {
     case 'CONFIRMED':
       return (
-        <div className="notice good">
+        <div className="confirmed">
           <strong>You’re going. You paid {formatUsd(booking.totalCents)}.</strong>
           <ul className="numbers">
             {booking.tickets.map((t) => (
