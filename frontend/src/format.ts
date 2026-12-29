@@ -25,3 +25,9 @@ const date = new Intl.DateTimeFormat(undefined, {
   timeZoneName: 'short',
 });
 export const formatDate = (iso: string) => date.format(new Date(iso));
+
+const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const formatShortDate = (iso: string) => shortDate.format(new Date(iso));
+
+const count = new Intl.NumberFormat();
+export const formatCount = (n: number) => count.format(n);

@@ -16,33 +16,40 @@ export function TierRow({ concertId, tier, quantity, max, disabled, onChange }: 
   const [open, setOpen] = useState(false);
   const name = TIER_NAMES[tier.tier];
   const soldOut = tier.available === 0;
+  const low = !soldOut && tier.available <= Math.max(3, tier.capacity * 0.1);
 
   return (
-    <article className={`tier ${tier.tier}`}>
+    <article className={`tier ${soldOut ? 'is-soldout' : ''}`}>
       <div className="tier-main">
-        <div>
+        <div className="tier-info">
           <h2>{name}</h2>
-          <p className={soldOut ? 'soldout' : 'muted'}>
-            {soldOut ? 'Sold out' : `${tier.available} available`}
+          <p className={soldOut || low ? 'scarce' : 'muted'}>
+            {soldOut
+              ? 'Sold out'
+              : low
+                ? `Only ${tier.available} left`
+                : `${tier.available} available`}
           </p>
         </div>
-        <p className="price">{formatUsd(tier.priceCents)}</p>
-        <div className="stepper" role="group" aria-label={`${name} quantity`}>
-          <button
-            aria-label={`Remove one ${name} ticket`}
-            disabled={disabled || quantity === 0}
-            onClick={() => onChange(quantity - 1)}
-          >
-            −
-          </button>
-          <output>{quantity}</output>
-          <button
-            aria-label={`Add one ${name} ticket`}
-            disabled={disabled || quantity >= max}
-            onClick={() => onChange(quantity + 1)}
-          >
-            +
-          </button>
+        <div className="tier-buy">
+          <p className="price">{formatUsd(tier.priceCents)}</p>
+          <div className="stepper" role="group" aria-label={`${name} quantity`}>
+            <button
+              aria-label={`Remove one ${name} ticket`}
+              disabled={disabled || quantity === 0}
+              onClick={() => onChange(quantity - 1)}
+            >
+              −
+            </button>
+            <output>{quantity}</output>
+            <button
+              aria-label={`Add one ${name} ticket`}
+              disabled={disabled || quantity >= max}
+              onClick={() => onChange(quantity + 1)}
+            >
+              +
+            </button>
+          </div>
         </div>
       </div>
       {!soldOut && (

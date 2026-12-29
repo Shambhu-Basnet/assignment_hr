@@ -74,13 +74,16 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
     );
   }
 
+  // Tiers this concert never offered are left out; sold-out tiers stay visible.
+  const offered = tiers.filter((t) => t.capacity > 0);
+
   return (
     <div className="layout">
-      <section aria-label="Ticket tiers">
+      <section className="tiers" aria-label="Ticket tiers">
         {availability.isError && (
           <p className="notice bad">Connection lost. These numbers may be out of date.</p>
         )}
-        {tiers.map((t) => (
+        {offered.map((t) => (
           <TierRow
             key={t.tier}
             concertId={concertId}
@@ -93,7 +96,7 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
         ))}
       </section>
 
-      <aside aria-label="Your order">
+      <aside className="order" aria-label="Your order">
         <h2>Your order</h2>
         {lines.length === 0 ? (
           <p className="muted">Add tickets to see your total.</p>
@@ -115,7 +118,7 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
         </p>
 
         <label className="demo">
-          Simulated payment
+          Simulated payment (demo)
           <select
             value={simulatePayment}
             disabled={booking.isPending}
@@ -142,11 +145,18 @@ export function BookingPanel({ concertId, userId }: { concertId: number; userId:
             booking.mutate({
               concertId,
               items: lines.map(({ tier, quantity }) => ({ tier, quantity })),
+              expectedTotalCents: total,
               simulatePayment,
             })
           }
         >
-          {booking.isPending ? 'Booking…' : uncertain ? 'Try again' : 'Book tickets'}
+          {booking.isPending
+            ? 'Booking…'
+            : uncertain
+              ? 'Try again'
+              : total > 0
+                ? `Pay ${formatUsd(total)}`
+                : 'Book tickets'}
         </button>
 
         <div aria-live="polite">
@@ -180,7 +190,7 @@ function Result({ initial }: { initial: Booking }) {
     case 'CONFIRMED':
       return (
         <div className="notice good">
-          <strong>Booked. You paid {formatUsd(booking.totalCents)}.</strong>
+          <strong>You’re going. You paid {formatUsd(booking.totalCents)}.</strong>
           <ul className="numbers">
             {booking.tickets.map((t) => (
               <li key={`${t.tier}-${t.number}`}>{ticketLabel(t.tier, t.number)}</li>
@@ -197,6 +207,8 @@ function Result({ initial }: { initial: Booking }) {
           Your payment was declined, so nothing was booked. Your order is still here to try again.
         </p>
       );
+    case 'CANCELLED':
+      return <p className="notice bad">This booking was cancelled and refunded.</p>;
     case 'EXPIRED':
       return (
         <p className="notice bad">

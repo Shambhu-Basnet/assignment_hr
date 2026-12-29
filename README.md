@@ -11,7 +11,7 @@ Buyers pick quantities of VIP ($100), Front Row ($50) or GA ($10) tickets, and n
 docker compose up --build
 ```
 
-Open http://localhost:8080. The database is migrated and filled with two demo concerts on first start.
+Open http://localhost:8080 for the shop and http://localhost:8080/admin for the admin pages (demo password: `admin`). The database is migrated and filled with two demo concerts on first start.
 
 **Without Docker** (Node 22+ and Postgres 16):
 
@@ -30,6 +30,7 @@ cd backend && npm install && npm test
 **Things to try**
 
 - Open two browser windows on "Paper Lanterns", which has only 3 VIP tickets, and buy them all in one.
+- Sign in at `/admin`, add a concert, then cancel a booking and watch its tickets go back on sale.
 - Set "Simulated payment" to "Is declined" and watch the tickets become available again.
 
 ## Architecture
@@ -48,6 +49,21 @@ React app ──/api──> Express API (stateless, any number) ──> Postgres
 | `POST /api/bookings` | Book. Needs `Idempotency-Key` and `X-User-Id` headers |
 | `GET /api/bookings/:id` | Booking status |
 
+Admin endpoints need `Authorization: Bearer <token>`, where the token comes from the login:
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/admin/login` | Exchange the password for a token that lasts 8 hours |
+| `GET /api/admin/overview` | Revenue and sales totals |
+| `GET, POST /api/admin/concerts` | List concerts with sales, or add one |
+| `PUT, DELETE /api/admin/concerts/:id` | Edit a concert, or delete one that has no bookings |
+| `GET /api/admin/bookings` | Search and filter bookings, paged |
+| `POST /api/admin/bookings/:id/cancel` | Refund a confirmed booking and release its tickets |
+
+**Admin password:** set `ADMIN_PASSWORD` before exposing this anywhere. Docker Compose and local development fall back to `admin`; the production image on its own has no default and keeps the admin API closed. Changing the password ends all sessions.
+
+**Admin rules:** capacity can grow but not shrink, since tickets may already be sold. A price change never affects existing bookings. The shop sends the total the buyer saw, and the API answers 409 instead of charging a different amount.
+
 `POST /api/bookings` returns:
 
 | Status | Meaning |
@@ -55,7 +71,7 @@ React app ──/api──> Express API (stateless, any number) ──> Postgres
 | 201 | Confirmed |
 | 202 | Payment result not known yet; poll the booking |
 | 402 | Payment declined, tickets released |
-| 409 | Not enough tickets, or the hold expired during payment |
+| 409 | Not enough tickets, the price changed, the hold expired during payment, or the booking was cancelled |
 | 422 | Idempotency key already used for a different order |
 | 503 | Too much contention; nothing was booked, safe to retry |
 
@@ -147,6 +163,7 @@ As a local check, 500 bookings from 50 parallel clients on a 2-core machine had 
 
 - Buyers choose a tier and quantity, not a specific seat. For seat selection, the same hold would lock chosen ticket IDs, using `NOWAIT` to answer "just taken" at once.
 - At most 10 tickets per tier in one order. There is no limit per person.
+- All admins share one password. There are no admin accounts, audit log or login rate limit.
 - Users are mocked with the `X-User-Id` header. Anyone with a booking ID can read that booking.
 - The simulated payment provider keeps its state in memory, so it forgets charges on restart.
 - GA tickets are numbered like the others, which keeps one code path for all tiers.
@@ -155,6 +172,7 @@ As a local check, 500 bookings from 50 parallel clients on a 2-core machine had 
 
 - Asynchronous payment with webhooks
 - Metrics and tracing: hold failures, 503 rate, expired holds, booking p95
+- Admin accounts with roles, and an audit log
 - Rate limiting, bot protection and per-person ticket limits
 - Live availability with server-sent events instead of polling
 - A load test at the target scale, and automated browser tests

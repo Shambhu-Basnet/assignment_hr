@@ -5,12 +5,15 @@ export interface Concert {
   name: string;
   venue: string;
   startsAt: string;
+  /** Cheapest tier still on sale; null when sold out. */
+  fromCents: number | null;
 }
 
 export interface TierAvailability {
   tier: Tier;
   priceCents: number;
   available: number;
+  capacity: number;
 }
 
 export interface TicketPage {
@@ -18,9 +21,11 @@ export interface TicketPage {
   nextAfter: number | null;
 }
 
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+
 export interface Booking {
   id: string;
-  status: 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED';
+  status: BookingStatus;
   totalCents: number;
   tickets: { tier: Tier; number: number }[];
 }
@@ -28,6 +33,8 @@ export interface Booking {
 export interface Order {
   concertId: number;
   items: { tier: Tier; quantity: number }[];
+  /** What the buyer sees. The server refuses the order if the price has changed. */
+  expectedTotalCents: number;
   simulatePayment: 'success' | 'failure';
 }
 
