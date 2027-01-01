@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type MouseEvent } from 'react';
+import { useEffect, useSyncExternalStore, type MouseEvent } from 'react';
 
 // A few fixed routes do not justify a routing library.
 const subscribe = (notify: () => void) => {
@@ -24,3 +24,10 @@ export const linkTo = (href: string) => ({
     navigate(href);
   },
 });
+
+/** Names the page in the browser tab and history. */
+export function useTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} · Concert Tickets`;
+  }, [title]);
+}

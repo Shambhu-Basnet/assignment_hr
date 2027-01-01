@@ -3,7 +3,9 @@ import { formatCount, formatUsd, TIER_NAMES } from '../format';
 import { linkTo } from '../router';
 import { getAdminConcerts, getBookings, getOverview } from './api';
 import { BookingsTable } from './Bookings';
-import { LoadState } from './LoadState';
+import { EmptyState } from '../EmptyState';
+import { LoadState } from '../LoadState';
+import { Notice } from '../Notice';
 
 export function Overview() {
   const overview = useQuery({
@@ -40,10 +42,10 @@ export function Overview() {
             <Stat label="Cancelled bookings" value={formatCount(o.cancelledBookings)} />
           </dl>
           {o.refundsDue > 0 && (
-            <p className="notice bad">
+            <Notice tone="warn">
               Refunds still being processed: {formatCount(o.refundsDue)}. They are retried
               automatically.
-            </p>
+            </Notice>
           )}
         </>
       )}
@@ -51,6 +53,13 @@ export function Overview() {
       <section>
         <h2>Tickets sold by concert</h2>
         <LoadState query={concerts} />
+        {concerts.data?.length === 0 && (
+          <EmptyState icon="music" title="No concerts yet.">
+            <a className="primary" {...linkTo('/admin/concerts')}>
+              Go to concerts
+            </a>
+          </EmptyState>
+        )}
         <div className="sales">
           {concerts.data?.map((c) => (
             <article key={c.id} className="panel">
@@ -88,7 +97,7 @@ export function Overview() {
           <h2>Latest bookings</h2>
           <a {...linkTo('/admin/bookings')}>All bookings</a>
         </div>
-        <LoadState query={recent} />
+        <LoadState query={recent} rows={2} />
         {recent.data && <BookingsTable bookings={recent.data.bookings} empty="No bookings yet." />}
       </section>
     </>

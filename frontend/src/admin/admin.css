@@ -1,81 +1,91 @@
 /* Navigation down the side; across the top on small screens */
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
-.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px; padding: 24px 16px; background: var(--ink); color: #fff; }
-.side a { color: inherit; }
+.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 24px; padding: 20px 14px; border-right: 1px solid var(--line); background: var(--card); }
 .side .brand { padding: 0 12px; }
-.side nav { display: grid; gap: 4px; }
-.side nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; text-decoration: none; transition: background 0.2s; }
-.side nav a:hover { background: rgb(255 255 255 / 0.1); }
-.side nav a[aria-current] { background: var(--primary); font-weight: 650; }
-.side-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 0 12px; font-size: 14px; }
-.side-end a { display: inline-flex; align-items: center; min-height: 44px; }
-.side-end button { min-height: 44px; padding: 0 14px; border: 1px solid #8d7bb0; border-radius: 8px; background: none; }
+.side nav, .side-end { display: grid; gap: 4px; }
+.side-end { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 main.admin { width: 100%; max-width: 1240px; padding: 36px 40px 64px; }
 
 .admin section { margin-top: 40px; }
-.heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .heading + * { margin-top: 20px; }
-td .secondary, .panel header .secondary { min-height: 40px; padding: 0 14px; font-size: 14px; }
-.more { display: block; margin: 20px auto 0; }
+.more { display: flex; margin: 20px auto 0; }
+.is-stale { opacity: 0.55; }
 
 /* Overview */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 24px; }
-.stats div { padding: 20px 24px; border-radius: 12px; background: var(--card); }
-.stats div:first-child { background: var(--primary); color: #fff; }
-.stats div:first-child dt { color: inherit; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
+.stats div { padding: 20px 24px; }
+.stats div + div { border-left: 1px solid var(--line); }
 .stats dt { color: var(--muted); font-size: 15px; }
-.stats dd { font-size: 32px; line-height: 1.25; font-weight: 700; font-stretch: 88%; }
-.stats small { font-size: 15px; font-weight: 400; font-stretch: 100%; color: var(--muted); }
+.stats dd { font-size: 28px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stats small { font-size: 15px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .sales { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; margin-top: 16px; }
 .sales header { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 12px; font-weight: 650; }
 .sales h3 { font-size: 17px; }
 .sale { display: grid; grid-template-columns: 130px 1fr 96px; align-items: center; gap: 12px; padding: 4px 0; font-size: 15px; }
 /* The track is a light step of the fill, so sold and unsold read as one whole. */
-.meter { height: 10px; border-radius: 4px; overflow: hidden; background: #e2d8fb; }
+.meter { height: 8px; border-radius: 4px; overflow: hidden; background: #dbe5f6; }
 .meter div { height: 100%; border-radius: 0 4px 4px 0; background: var(--primary); }
 
 /* Tables */
-.scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th { color: var(--muted); font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; }
-th, td { padding: 12px 16px 12px 0; vertical-align: top; }
+th { color: var(--muted); font-size: var(--text-s); font-weight: 550; text-align: left; white-space: nowrap; }
+th, td { padding: 12px 20px 12px 0; vertical-align: top; }
+th { padding-top: 0; }
 th:last-child, td:last-child { padding-right: 0; }
 tbody tr { border-top: 1px solid var(--line); }
+tbody tr:last-child td { padding-bottom: 0; }
+td { overflow-wrap: anywhere; }
+td small { display: block; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nowrap { white-space: nowrap; }
-.status { display: inline-block; padding: 1px 9px; border-radius: 5px; background: #e6e3ed; font-size: 14px; font-weight: 600; }
-.status + small { display: block; }
-.status.CONFIRMED { background: #dbf2e1; color: #14532b; }
-.status.PENDING { background: #fdeec6; color: #684600; }
-.status.FAILED, .status.EXPIRED { background: #fbe4e1; color: #8a1c17; }
+.cell-label { display: none; }
 
 /* Concerts */
 .concerts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.concerts header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 12px; }
+.concerts header { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 20px; }
+.concerts h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 4px; font-size: 20px; }
 
 /* Forms */
-.filters { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 16px; margin: 24px 0; }
-.tier-fields, .tier-fields > div { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; align-items: center; }
+.filters { display: grid; grid-template-columns: 2fr 2fr 1fr auto; align-items: end; gap: 16px; margin: 24px 0; }
+.tier-fields, .tier-fields > div { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; align-items: start; }
 .tier-fields > div { grid-column: 1 / -1; }
-.tier-fields > span { color: var(--muted); font-size: 14px; }
-.hint { font-size: 14px; }
+.tier-fields > span { color: var(--muted); font-size: var(--text-s); }
+.tier-fields > div > span { padding-top: 10px; }
 
 @media (max-width: 900px) {
   .shell { display: block; }
-  .side { position: static; height: auto; gap: 12px; padding: 14px 20px; }
-  .side .brand { padding: 0; }
-  .side nav { grid-template-columns: repeat(3, 1fr); }
+  .side { position: static; height: auto; display: grid; grid-template-columns: auto 1fr; gap: 0; padding: 6px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side .brand { padding: 0 8px; }
+  .side-end { display: flex; justify-content: end; margin: 0; padding: 0; border: 0; }
+  .side nav { grid-row: 2; grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); }
   .side nav a { justify-content: center; gap: 8px; padding: 0 6px; }
-  .side-end { margin: 0; padding: 0; }
   main.admin { padding: 28px 20px 64px; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats div:nth-child(odd) { border-left: 0; }
+  .stats div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters > :first-child { grid-column: 1 / -1; }
+}
+/* Too narrow for columns: each row becomes a block of labelled values. */
+@media (max-width: 860px) {
+  table, tbody { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tbody tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; padding: 16px 0; }
+  .concerts tbody tr { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  tbody tr:first-child { padding-top: 0; border-top: 0; }
+  tbody tr:last-child { padding-bottom: 0; }
+  td, tbody tr:last-child td { padding: 0; }
+  td.num { text-align: left; }
+  .cell-label { display: block; color: var(--muted); font-size: var(--text-s); font-weight: 400; }
 }
 @media (max-width: 600px) {
-  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .filters { grid-template-columns: 1fr; }
-  .sale { grid-template-columns: 1fr auto; }
+  tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bookings td:nth-child(2), .bookings td:nth-child(3) { grid-column: 1 / -1; }
+  .concerts tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .concerts tbody td:first-child { grid-column: 1 / -1; }
+  .concerts tbody td:first-child .cell-label { display: none; }
+  .concerts header { flex-wrap: wrap; }
+  .stats div { padding: 16px; }
+  .stats dd { font-size: 24px; }
+  .sale { grid-template-columns: 1fr auto; gap: 4px 12px; }
   .sale .meter { grid-column: 1 / -1; grid-row: 2; }
-  .panel, .stats div { padding: 16px; }
-  .stats dd { font-size: 26px; }
-  table { min-width: 560px; }
-  .panel.scroll table { min-width: 820px; }
 }

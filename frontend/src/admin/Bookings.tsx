@@ -6,19 +6,43 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { BookingStatus } from '../api';
 import { formatShortDate, formatUsd, TIER_NAMES } from '../format';
 import { cancelBooking, getAdminConcerts, getBookings, type AdminBooking } from './api';
 import { ConfirmDialog } from '../Dialog';
-import { LoadState } from './LoadState';
+import { EmptyState } from '../EmptyState';
+import { Field } from '../Field';
+import { LoadState } from '../LoadState';
+import { STATUS_NAMES, StatusBadge } from '../StatusBadge';
+import { toast } from '../toast';
+import { DataTable, type Column } from './DataTable';
 
-const STATUS: Record<BookingStatus, string> = {
-  CONFIRMED: 'Confirmed',
-  PENDING: 'Pending',
-  FAILED: 'Declined',
-  EXPIRED: 'Expired',
-  CANCELLED: 'Cancelled',
-};
+const COLUMNS: Column<AdminBooking>[] = [
+  { label: 'Reference', cell: (b) => <span title={b.id}>{b.id.slice(0, 8)}</span> },
+  { label: 'Buyer', cell: (b) => b.buyer },
+  {
+    label: 'Order',
+    cell: (b) => (
+      <>
+        {b.concertName}
+        <br />
+        <span className="muted">
+          {b.items.map((i) => `${i.quantity} × ${TIER_NAMES[i.tier]}`).join(', ')}
+        </span>
+      </>
+    ),
+  },
+  { label: 'Booked', cell: (b) => formatShortDate(b.createdAt) },
+  {
+    label: 'Status',
+    cell: (b) => (
+      <>
+        <StatusBadge status={b.status} />
+        {b.refundDue && <small className="muted">Refund in progress</small>}
+      </>
+    ),
+  },
+  { label: 'Total', numeric: true, cell: (b) => formatUsd(b.totalCents) },
+];
 
 export function Bookings() {
   const [concertId, setConcertId] = useState('');
@@ -33,6 +57,14 @@ export function Bookings() {
     return () => clearTimeout(timer);
   }, [text]);
 
+  const filtered = Boolean(concertId || status || text);
+  function clearFilters() {
+    setConcertId('');
+    setStatus('');
+    setText('');
+    setSearch('');
+  }
+
   const concerts = useQuery({ queryKey: ['admin', 'concerts'], queryFn: getAdminConcerts });
   const bookings = useInfiniteQuery({
     queryKey: ['admin', 'bookings', { concertId, status, search }],
@@ -46,15 +78,13 @@ export function Bookings() {
     <>
       <h1>Bookings</h1>
       <div className="filters">
-        <label className="field">
-          Search
-          <input
-            type="search"
-            placeholder="Reference or email"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
+        <Field
+          label="Search"
+          type="search"
+          placeholder="Reference or email"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
         <label className="field">
           Concert
           <select value={concertId} onChange={(e) => setConcertId(e.target.value)}>
@@ -70,21 +100,25 @@ export function Bookings() {
           Status
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
-            {Object.entries(STATUS).map(([value, label]) => (
+            {Object.entries(STATUS_NAMES).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
           </select>
         </label>
+        {filtered && (
+          <button className="secondary" onClick={clearFilters}>
+            Clear filters
+          </button>
+        )}
       </div>
-      <LoadState query={bookings} />
+      <LoadState query={bookings} rows={3} />
       {bookings.data && (
         <BookingsTable
+          stale={bookings.isPlaceholderData}
           bookings={bookings.data.pages.flatMap((p) => p.bookings)}
-          empty={
-            concertId || status || search ? 'No bookings match these filters.' : 'No bookings yet.'
-          }
+          empty={filtered ? 'No bookings match these filters.' : 'No bookings yet.'}
           onCancel={setCancelling}
         />
       )}
@@ -105,60 +139,36 @@ export function Bookings() {
 interface TableProps {
   bookings: AdminBooking[];
   empty: string;
+  /** Still showing the previous filter's results. */
+  stale?: boolean;
   onCancel?: (booking: AdminBooking) => void;
 }
 
-export function BookingsTable({ bookings, empty, onCancel }: TableProps) {
-  if (bookings.length === 0) return <p className="panel muted">{empty}</p>;
+export function BookingsTable({ bookings, empty, stale, onCancel }: TableProps) {
+  if (bookings.length === 0) return <EmptyState icon="ticket" title={empty} />;
+  const columns = onCancel
+    ? [
+        ...COLUMNS,
+        {
+          label: 'Actions',
+          hideLabel: true,
+          numeric: true,
+          cell: (b: AdminBooking) =>
+            b.status === 'CONFIRMED' && (
+              <button
+                className="secondary small"
+                aria-label={`Cancel booking ${b.id.slice(0, 8)}`}
+                onClick={() => onCancel(b)}
+              >
+                Cancel
+              </button>
+            ),
+        },
+      ]
+    : COLUMNS;
   return (
-    <div className="panel scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Reference</th>
-            <th>Buyer</th>
-            <th>Order</th>
-            <th>Booked</th>
-            <th>Status</th>
-            <th className="num">Total</th>
-            {onCancel && <th aria-label="Actions" />}
-          </tr>
-        </thead>
-        <tbody>
-          {bookings.map((b) => (
-            <tr key={b.id}>
-              <td title={b.id}>{b.id.slice(0, 8)}</td>
-              <td>{b.buyer}</td>
-              <td>
-                {b.concertName}
-                <br />
-                <span className="muted">
-                  {b.items.map((i) => `${i.quantity} × ${TIER_NAMES[i.tier]}`).join(', ')}
-                </span>
-              </td>
-              <td className="nowrap">{formatShortDate(b.createdAt)}</td>
-              <td>
-                <span className={`status ${b.status}`}>{STATUS[b.status]}</span>
-                {b.refundDue && <small className="muted">Refund in progress</small>}
-              </td>
-              <td className="num">{formatUsd(b.totalCents)}</td>
-              {onCancel && (
-                <td className="num">
-                  {b.status === 'CONFIRMED' && (
-                    <button
-                      className="secondary"
-                      aria-label={`Cancel booking ${b.id.slice(0, 8)}`}
-                      onClick={() => onCancel(b)}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className={`panel bookings ${stale ? 'is-stale' : ''}`} aria-busy={stale}>
+      <DataTable label="Bookings" columns={columns} rows={bookings} rowKey={(b) => b.id} />
     </div>
   );
 }
@@ -168,6 +178,7 @@ function CancelBooking({ booking, onClose }: { booking: AdminBooking; onClose: (
   const cancel = useMutation({
     mutationFn: () => cancelBooking(booking.id),
     onSuccess: () => {
+      toast(`Booking cancelled. ${formatUsd(booking.totalCents)} goes back to ${booking.buyer}.`);
       void queryClient.invalidateQueries();
       onClose();
     },

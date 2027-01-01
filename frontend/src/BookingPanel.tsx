@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ApiError,
   createBooking,
@@ -7,13 +7,18 @@ import {
   getBooking,
   UncertainError,
   type Booking,
+  type BookingStatus,
   type Order,
   type Tier,
 } from './api';
-import { formatUsd, ticketLabel, TIER_NAMES } from './format';
-import { AuthForm } from './AuthForm';
-import { Dialog } from './Dialog';
+import { AuthDialog } from './AuthForm';
+import { EmptyState } from './EmptyState';
+import { formatUsd, TIER_NAMES } from './format';
+import { LoadState } from './LoadState';
+import { Notice } from './Notice';
+import { linkTo } from './router';
 import { noticeSignedOut, useMe } from './session';
+import { TicketNumbers } from './TicketNumbers';
 import { TierRow } from './TierRow';
 
 const MAX_PER_TIER = 10;
@@ -74,46 +79,36 @@ export function BookingPanel({ concertId }: { concertId: string }) {
   // After a lost connection, tickets may look sold out because we bought them.
   const canBook = lines.length > 0 && !booking.isPending && (short.length === 0 || uncertain);
 
-  if (availability.isPending) {
-    return (
-      <div aria-busy="true">
-        <p className="visually-hidden" role="status">
-          Loading tickets…
-        </p>
-        <div className="skeleton skeleton-row" />
-        <div className="skeleton skeleton-row" />
-        <div className="skeleton skeleton-row" />
-      </div>
-    );
-  }
-  if (!availability.data) {
-    return (
-      <p role="alert" className="notice bad">
-        Could not load tickets. <button onClick={() => availability.refetch()}>Try again</button>
-      </p>
-    );
-  }
+  if (!availability.data) return <LoadState query={availability} rows={3} />;
 
   // Tiers this concert never offered are left out; sold-out tiers stay visible.
   const offered = tiers.filter((t) => t.capacity > 0);
+  // These two clear the order, so the result takes its place. Others keep it for a retry.
+  const placed = booking.data?.status === 'CONFIRMED' || booking.data?.status === 'PENDING';
 
   return (
     <div className="layout">
-      <section className="tiers" aria-label="Ticket tiers">
+      <section className="tiers" aria-labelledby="tiers-title">
+        <h2 id="tiers-title">Choose your tickets</h2>
+        <p className="muted">Up to {MAX_PER_TIER} of each type per order.</p>
         {availability.isError && (
-          <p className="notice bad">Connection lost. These numbers may be out of date.</p>
+          <Notice tone="warn" alert>
+            Connection lost. These numbers may be out of date.
+          </Notice>
         )}
-        {offered.map((t) => (
-          <TierRow
-            key={t.tier}
-            concertId={concertId}
-            tier={t}
-            max={Math.min(MAX_PER_TIER, t.available)}
-            quantity={quantities[t.tier] ?? 0}
-            disabled={booking.isPending}
-            onChange={(n) => edit(() => setQuantities((q) => ({ ...q, [t.tier]: n })))}
-          />
-        ))}
+        <div className="panel tier-list">
+          {offered.map((t) => (
+            <TierRow
+              key={t.tier}
+              concertId={concertId}
+              tier={t}
+              max={Math.min(MAX_PER_TIER, t.available)}
+              quantity={quantities[t.tier] ?? 0}
+              disabled={booking.isPending}
+              onChange={(n) => edit(() => setQuantities((q) => ({ ...q, [t.tier]: n })))}
+            />
+          ))}
+        </div>
         {/* Phones only: the order is below the fold there, so keep the total in view. */}
         {lines.length > 0 && (
           <div className="order-bar">
@@ -122,7 +117,7 @@ export function BookingPanel({ concertId }: { concertId: string }) {
               <strong>{formatUsd(total)}</strong>
             </p>
             <button
-              className="cta"
+              className="primary"
               onClick={() => orderRef.current?.scrollIntoView({ block: 'start' })}
             >
               Review order
@@ -131,96 +126,116 @@ export function BookingPanel({ concertId }: { concertId: string }) {
         )}
       </section>
 
-      <aside ref={orderRef} className="order" aria-label="Your order">
-        <h2>Your order</h2>
-        {lines.length === 0 ? (
-          <p className="muted">Add tickets to see your total.</p>
+      <aside ref={orderRef} className="panel order" aria-label="Your order">
+        {placed && booking.data ? (
+          <Placed initial={booking.data} onRestart={() => booking.reset()} />
         ) : (
-          <ul className="lines">
-            {lines.map((l) => (
-              <li key={l.tier}>
-                <span>
-                  {l.quantity} × {TIER_NAMES[l.tier]}
-                </span>
-                <span>{formatUsd(l.quantity * l.priceCents)}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <h2>Your order</h2>
+            {lines.length === 0 ? (
+              <EmptyState icon="ticket" title="Add tickets to see your total." />
+            ) : (
+              <>
+                <ul className="lines">
+                  {lines.map((l) => (
+                    <li key={l.tier}>
+                      <span>
+                        {l.quantity} × {TIER_NAMES[l.tier]}
+                      </span>
+                      <span>{formatUsd(l.quantity * l.priceCents)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="total">
+                  <span>Total (USD)</span>
+                  <span>{formatUsd(total)}</span>
+                </p>
+
+                <label className="demo">
+                  Simulated payment (demo)
+                  <select
+                    value={simulatePayment}
+                    disabled={booking.isPending}
+                    onChange={(e) =>
+                      edit(() => setSimulatePayment(e.target.value as Order['simulatePayment']))
+                    }
+                  >
+                    <option value="success">Succeeds</option>
+                    <option value="failure">Is declined</option>
+                  </select>
+                </label>
+              </>
+            )}
+
+            {/* Above the button, so the reason is read before trying again. */}
+            <div aria-live="polite">
+              {!uncertain &&
+                short.map((l) => (
+                  <Notice key={l.tier} tone="bad">
+                    {l.available === 0
+                      ? `${TIER_NAMES[l.tier]} has just sold out. Remove it to continue.`
+                      : `Only ${l.available} ${TIER_NAMES[l.tier]} left. Reduce the quantity to continue.`}
+                  </Notice>
+                ))}
+              {uncertain && (
+                <Notice tone="warn">
+                  The connection dropped before we got an answer. Try again: you will not be charged
+                  twice.
+                </Notice>
+              )}
+              {booking.error instanceof ApiError && (
+                <Notice tone="bad">{booking.error.message}</Notice>
+              )}
+              {booking.data && (
+                <Notice tone="bad">
+                  {NOT_BOOKED[booking.data.status]} Your order is still here to try again.
+                </Notice>
+              )}
+            </div>
+
+            {lines.length > 0 && (
+              <button
+                className="primary large"
+                disabled={!canBook}
+                aria-busy={booking.isPending}
+                onClick={() => {
+                  // Signing in happens on top of the page, so the chosen tickets are kept.
+                  if (!me.data) return setSigningIn(true);
+                  booking.mutate({
+                    concertId,
+                    items: lines.map(({ tier, quantity }) => ({ tier, quantity })),
+                    expectedTotalCents: total,
+                    simulatePayment,
+                  });
+                }}
+              >
+                {booking.isPending
+                  ? 'Booking…'
+                  : uncertain
+                    ? 'Try again'
+                    : me.data
+                      ? `Pay ${formatUsd(total)}`
+                      : 'Sign in to book'}
+              </button>
+            )}
+          </>
         )}
-        <p className="total">
-          <span>Total (USD)</span>
-          <span>{formatUsd(total)}</span>
-        </p>
-
-        <label className="demo">
-          Simulated payment (demo)
-          <select
-            value={simulatePayment}
-            disabled={booking.isPending}
-            onChange={(e) =>
-              edit(() => setSimulatePayment(e.target.value as Order['simulatePayment']))
-            }
-          >
-            <option value="success">Succeeds</option>
-            <option value="failure">Is declined</option>
-          </select>
-        </label>
-
-        {!uncertain &&
-          short.map((l) => (
-            <p key={l.tier} className="notice bad">
-              Only {l.available} {TIER_NAMES[l.tier]} left. Reduce the quantity to continue.
-            </p>
-          ))}
-
-        <button
-          className="cta"
-          disabled={!canBook}
-          onClick={() => {
-            // Signing in happens on top of the page, so the chosen tickets are kept.
-            if (!me.data) return setSigningIn(true);
-            booking.mutate({
-              concertId,
-              items: lines.map(({ tier, quantity }) => ({ tier, quantity })),
-              expectedTotalCents: total,
-              simulatePayment,
-            });
-          }}
-        >
-          {booking.isPending
-            ? 'Booking…'
-            : uncertain
-              ? 'Try again'
-              : total > 0 && !me.data
-                ? 'Sign in to book'
-                : total > 0
-                  ? `Pay ${formatUsd(total)}`
-                  : 'Book tickets'}
-        </button>
-
-        <div aria-live="polite">
-          {uncertain && (
-            <p className="notice bad">
-              The connection dropped before we got an answer. Try again: you will not be charged
-              twice.
-            </p>
-          )}
-          {booking.error instanceof ApiError && (
-            <p className="notice bad">{booking.error.message}</p>
-          )}
-          {booking.data && <Result initial={booking.data} />}
-        </div>
       </aside>
-      {signingIn && (
-        <Dialog title="Sign in to book" onClose={() => setSigningIn(false)}>
-          <AuthForm onDone={() => setSigningIn(false)} />
-        </Dialog>
-      )}
+      {signingIn && <AuthDialog title="Sign in to book" onClose={() => setSigningIn(false)} />}
     </div>
   );
 }
 
-function Result({ initial }: { initial: Booking }) {
+const NOT_BOOKED: Record<BookingStatus, string> = {
+  CONFIRMED: '',
+  PENDING: '',
+  FAILED: 'Your payment was declined, so nothing was booked.',
+  CANCELLED: 'This booking was cancelled and refunded.',
+  EXPIRED: 'Payment took too long and your tickets were released. Any charge will be refunded.',
+};
+
+/** What became of an order that was accepted. */
+function Placed({ initial, onRestart }: { initial: Booking; onRestart: () => void }) {
   // Only an unresolved payment needs polling.
   const { data: booking } = useQuery({
     queryKey: ['booking', initial.id],
@@ -233,31 +248,56 @@ function Result({ initial }: { initial: Booking }) {
   switch (booking.status) {
     case 'CONFIRMED':
       return (
-        <div className="confirmed">
-          <strong>You’re going. You paid {formatUsd(booking.totalCents)}.</strong>
-          <ul className="numbers">
-            {booking.tickets.map((t) => (
-              <li key={`${t.tier}-${t.number}`}>{ticketLabel(t.tier, t.number)}</li>
-            ))}
-          </ul>
-          <small>Reference {booking.id}</small>
-        </div>
+        <Outcome key="confirmed" title="You’re going!">
+          <p>
+            You paid <strong>{formatUsd(booking.totalCents)}</strong>. Your tickets:
+          </p>
+          <div className="confirmed">
+            <TicketNumbers tickets={booking.tickets} />
+            <small>Reference {booking.id}</small>
+          </div>
+          <a className="primary large" {...linkTo('/bookings')}>
+            View my bookings
+          </a>
+          <button className="secondary" onClick={onRestart}>
+            Book more tickets
+          </button>
+        </Outcome>
       );
     case 'PENDING':
-      return <p className="notice">Your payment is still being checked. Your tickets are held.</p>;
-    case 'FAILED':
       return (
-        <p className="notice bad">
-          Your payment was declined, so nothing was booked. Your order is still here to try again.
-        </p>
+        <Outcome key="pending" title="Checking your payment">
+          <Notice>
+            Your tickets are held. This page updates by itself, and you can also follow the booking
+            under My bookings.
+          </Notice>
+          <a className="secondary" {...linkTo('/bookings')}>
+            View my bookings
+          </a>
+        </Outcome>
       );
-    case 'CANCELLED':
-      return <p className="notice bad">This booking was cancelled and refunded.</p>;
-    case 'EXPIRED':
+    default:
       return (
-        <p className="notice bad">
-          Payment took too long and your tickets were released. Any charge will be refunded.
-        </p>
+        <Outcome key="failed" title="Not booked">
+          <Notice tone="bad">{NOT_BOOKED[booking.status]}</Notice>
+          <button className="primary" onClick={onRestart}>
+            Start a new order
+          </button>
+        </Outcome>
       );
   }
+}
+
+/** Replaces the button that had focus, so it takes the focus and comes into view. */
+function Outcome({ title, children }: { title: string; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div className="outcome">
+      <h2 ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
+      {children}
+    </div>
+  );
 }

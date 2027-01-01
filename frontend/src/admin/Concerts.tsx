@@ -1,10 +1,39 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { formatCount, formatShortDate, formatUsd, TIER_NAMES } from '../format';
-import { deleteConcert, getAdminConcerts, type AdminConcert } from './api';
+import { deleteConcert, getAdminConcerts, type AdminConcert, type TierSales } from './api';
 import { ConcertForm } from './ConcertForm';
 import { ConfirmDialog } from '../Dialog';
-import { LoadState } from './LoadState';
+import { EmptyState } from '../EmptyState';
+import { Icon } from '../Icon';
+import { LoadState } from '../LoadState';
+import { toast } from '../toast';
+import { DataTable, type Column } from './DataTable';
+
+const COLUMNS: Column<TierSales>[] = [
+  { label: 'Tier', cell: (t) => <strong>{TIER_NAMES[t.tier]}</strong> },
+  { label: 'Price', numeric: true, cell: (t) => formatUsd(t.priceCents) },
+  { label: 'Capacity', numeric: true, cell: (t) => formatCount(t.capacity) },
+  { label: 'Sold', numeric: true, cell: (t) => formatCount(t.sold) },
+  {
+    label: 'On hold',
+    numeric: true,
+    cell: (t) => formatCount(t.capacity - t.sold - t.available),
+  },
+  { label: 'Available', numeric: true, cell: (t) => formatCount(t.available) },
+];
+
+const sum = (tiers: TierSales[], field: 'capacity' | 'sold' | 'available') =>
+  tiers.reduce((total, t) => total + t[field], 0);
+
+function SaleBadge({ concert }: { concert: AdminConcert }) {
+  if (Date.parse(concert.startsAt) <= Date.now()) return <span className="badge">Ended</span>;
+  return sum(concert.tiers, 'available') === 0 ? (
+    <span className="badge bad">Sold out</span>
+  ) : (
+    <span className="badge good">On sale</span>
+  );
+}
 
 export function Concerts() {
   const concerts = useQuery({
@@ -20,26 +49,34 @@ export function Concerts() {
       <div className="heading">
         <h1>Concerts</h1>
         <button className="primary" onClick={() => setEditing('new')}>
+          <Icon name="plus" />
           Add concert
         </button>
       </div>
-      <LoadState query={concerts} />
+      <LoadState query={concerts} rows={2} />
       {concerts.data?.length === 0 && (
-        <p className="panel muted">No concerts yet. Add one to start selling.</p>
+        <EmptyState icon="music" title="No concerts yet. Add one to start selling." />
       )}
       <div className="concerts">
         {concerts.data?.map((c) => (
           <article key={c.id} className="panel">
             <header>
               <div>
-                <h2>{c.name}</h2>
+                <h2>
+                  {c.name} <SaleBadge concert={c} />
+                </h2>
                 <p className="muted">
                   {c.venue}, {formatShortDate(c.startsAt)}
+                </p>
+                <p>
+                  <strong>{formatUsd(c.revenueCents)}</strong> from{' '}
+                  {formatCount(sum(c.tiers, 'sold'))} of {formatCount(sum(c.tiers, 'capacity'))}{' '}
+                  tickets
                 </p>
               </div>
               <div className="actions">
                 <button
-                  className="secondary"
+                  className="secondary small"
                   aria-label={`Edit ${c.name}`}
                   onClick={() => setEditing(c)}
                 >
@@ -47,7 +84,7 @@ export function Concerts() {
                 </button>
                 {c.bookingCount === 0 && (
                   <button
-                    className="secondary"
+                    className="secondary small"
                     aria-label={`Delete ${c.name}`}
                     onClick={() => setDeleting(c)}
                   >
@@ -56,32 +93,12 @@ export function Concerts() {
                 )}
               </div>
             </header>
-            <div className="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tier</th>
-                    <th className="num">Price</th>
-                    <th className="num">Capacity</th>
-                    <th className="num">Sold</th>
-                    <th className="num">On hold</th>
-                    <th className="num">Available</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {c.tiers.map((t) => (
-                    <tr key={t.tier}>
-                      <td>{TIER_NAMES[t.tier]}</td>
-                      <td className="num">{formatUsd(t.priceCents)}</td>
-                      <td className="num">{formatCount(t.capacity)}</td>
-                      <td className="num">{formatCount(t.sold)}</td>
-                      <td className="num">{formatCount(t.capacity - t.sold - t.available)}</td>
-                      <td className="num">{formatCount(t.available)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              label={`Ticket sales for ${c.name}`}
+              columns={COLUMNS}
+              rows={c.tiers}
+              rowKey={(t) => t.tier}
+            />
           </article>
         ))}
       </div>
@@ -101,6 +118,7 @@ function DeleteConcert({ concert, onClose }: { concert: AdminConcert; onClose: (
   const remove = useMutation({
     mutationFn: () => deleteConcert(concert.id),
     onSuccess: () => {
+      toast(`${concert.name} was deleted.`);
       void queryClient.invalidateQueries();
       onClose();
     },

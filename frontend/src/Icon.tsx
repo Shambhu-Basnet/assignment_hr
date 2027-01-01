@@ -5,11 +5,18 @@ const PATHS = {
   chart: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
   music:
     'M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  down: 'M6 9l6 6 6-6',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  alert: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7.5v5.5M12 16.4v.1',
 };
 
 export type IconName = keyof typeof PATHS;
 
-/** Always sits beside visible text, so screen readers skip it. */
+/** Screen readers skip it: the text or button label beside it says the same. */
 export function Icon({ name }: { name: IconName }) {
   return (
     <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
